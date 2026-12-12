@@ -298,3 +298,64 @@
  .team-page .paper-head h2{font-size:13px}
  .team-page .paper-head>div:first-child{min-width:96px}
 }
+
+/* Общие строки поступлений, увеличенная шапка и поля ввода. */
+@media screen{
+ .brand .brand-inner{padding-block:clamp(14px,2.2dvh,24px) 12px;gap:12px}
+ .brand .mark,.access-brand img{border-radius:23%;width:42px;height:42px;flex:none}
+ .brand b{font-size:23px;line-height:1.1}
+ .brand .division{font-size:17px;line-height:1.24}
+ .journal-totals{grid-template-columns:1fr}
+ .journal-totals>div{flex-direction:row;align-items:center;justify-content:space-between;padding:8px 18px}
+ .journal-totals>div span{font-size:17px}
+ .journal-totals output{font-size:23px;line-height:1.1}
+ .paper .groupcol{width:36%}
+ .paper .weekly .groupcol{width:21%}
+ .paper tbody .group,.paper tbody .sub{overflow-wrap:normal;word-break:normal;hyphens:none}
+ .paper tbody .group{color:#0b4943}
+ .paper tbody tr{height:clamp(40px,5.65dvh,56px)}
+ .paper .field input{height:clamp(34px,4.8dvh,46px);font-size:18px}
+ .paper-head{padding-block:14px}
+}
+@media screen and (max-width:760px){
+ .brand .brand-inner{gap:9px;padding-block:clamp(12px,1.95dvh,19px) 10px}
+ .brand .mark{width:36px;height:36px}
+ .brand b{font-size:clamp(17px,4.8vw,21px)}
+ .brand .division{font-size:clamp(13px,3.65vw,16px);padding-left:9px}
+ .paper .groupcol,.paper .weekly .groupcol{width:41%}
+ .paper .labelcol,.paper .weekly .labelcol{width:auto}
+ .paper .numcol,.paper .weekly .numcol{width:24%}
+ .paper table tbody .group,.paper table tbody .sub{font-size:clamp(13px,3.68vw,16px);line-height:1.14;padding-inline:clamp(4px,1.9vw,10px)}
+ .paper .field input{font-size:17px}
+ .paper .paper-head{padding-block:10px}
+ .paper .paper-head h2{font-size:clamp(15px,4.3vw,19px)}
+ .journal-totals>div{padding:7px 12px}
+ .journal-totals>div span{font-size:15px}
+ .journal-totals output{font-size:21px}
+ .paper .caption{line-height:1.25;font-size:13px;color:#305b54}
+}
+@media screen and (max-width:360px),screen and (max-height:740px){
+ .paper tbody tr{height:36px}
+ .paper .field input{height:30px}
+ .brand .brand-inner{padding-block:11px 8px}
+ .paper .paper-head{padding-block:8px}
+}
+@media print{
+ .journal-totals{grid-template-columns:1fr}
+ .paper .groupcol{width:39%}
+ .paper .weekly .groupcol{width:22%}
+ .paper .weekly .labelcol{width:auto}
+ .paper tbody .group{overflow-wrap:normal}
+}
+@media screen and (max-width:360px){
+ .team-page .paper .paper-head h2,.paper .paper-head h2{font-size:14px;text-wrap:balance}
+ .paper table tbody .group,.paper table tbody .sub{padding-inline:5px}
+ .paper .caption{padding-inline:6px}
+ .team-page .paper footer{position:static}
+ .team-page .staff-bar{margin-block:1px;min-height:24px}
+ .team-page .availability{margin-block:2px}
+ .team-page .paper .paper-head{padding-block:5px}
+ .team-page .paper .journal-totals>div{padding-block:5px}
+ .team-page .paper tbody tr{height:34px}
+ .team-page .paper .field input{height:28px}
+}

@@ -1,5 +1,5 @@
 const prefix="ormr:pages:";
-const cacheName=prefix+"6750ae0bdeec2885";
+const cacheName=prefix+"5a3f072b185d73a9";
 const scope=self.registration.scope;
 const assets=["index.html","journal.js","journal.css","manifest.webmanifest","runner-180.png","runner-192.png","runner-512.png"];
 const urls=assets.map(path=>new URL(path,scope).href);
@@ -13,7 +13,7 @@ self.addEventListener("activate",event=>event.waitUntil((async()=>{
   await self.clients.claim();
 })()));
 self.addEventListener("message",event=>{
-  if(event.data==="journal-offline-probe-v7")event.ports[0]?.postMessage("journal-offline-ready-v7");
+  if(event.data==="journal-offline-probe-v8")event.ports[0]?.postMessage("journal-offline-ready-v8");else if(event.data==="journal-offline-probe-v7")event.ports[0]?.postMessage("journal-offline-ready-v7");
 });
 self.addEventListener("fetch",event=>{
   if(event.request.method!=="GET")return;

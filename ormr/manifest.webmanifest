@@ -8,12 +8,12 @@
   "background_color": "#ddf3f0",
   "icons": [
     {
-      "src": "./runner-192.png",
+      "src": "./runner-192.png?v=23",
       "type": "image/png",
       "sizes": "192x192"
     },
     {
-      "src": "./runner-512.png",
+      "src": "./runner-512.png?v=23",
       "type": "image/png",
       "sizes": "512x512"
     }
