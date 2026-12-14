@@ -5,6 +5,8 @@ export const mainBase="https://ormr-zhurnal-gkb8.attentivechip64.chatgpt.site";
 export const names=["Юлия","Елена"];
 const storageKey="ormr-team-v1";
 export const direct=location.origin===mainBase;
+// A separate entry path avoids earlier installed versions serving cached login HTML.
+export const phoneEntry=location.origin+location.pathname===teamBase+"phone.html";
 export const directBase=mainBase+"/obed-pso/ormr/";
 export const roleKey=direct?"ormr-direct-role":"ormr-role";
 export const ownerKey=direct?"ormr-direct-owner":"ormr-owner";
@@ -12,7 +14,7 @@ export const ownerKey=direct?"ormr-direct-owner":"ormr-owner";
 export function staffLink(text:string){
   try{
     const url=new URL(text.trim());
-    if(![teamBase+"enter.html",directBase,directBase+"enter.html"].includes(url.origin+url.pathname))return null;
+    if(![teamBase+"enter.html",teamBase+"phone.html",directBase,directBase+"enter.html"].includes(url.origin+url.pathname))return null;
     const m=/^#staff=([01])\.([a-f0-9]{64})$/.exec(url.hash);
     if(m)return {member:Number(m[1]),key:m[2]};
   }catch{}
@@ -69,10 +71,12 @@ export async function prepareTeam(key:string,member:number,individual=false,draf
 
   const owner=await hash(person);
   if(individual&&!draft){
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8500);
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),phoneEntry?5500:8500);
     try{
-      const r=await teamRequest("/api/archive?profile=1",{signal:controller.signal},key,member,true);
-      if(r.status===401&&r.headers.get("content-type")?.includes("application/json"))throw Error("auth");
+      const r=await teamRequest("/api/archive?profile=1",{signal:controller.signal},key,member,true)
+        .catch(()=>{throw Error("unreachable");});
+      if((r.status===401||r.status===403)&&r.headers.get("content-type")?.includes("application/json"))throw Error("auth");
+      if(r.status===403||r.status>=500)throw Error("unreachable");
       if(!r.ok)throw Error("network");
       const session=await r.json();
       if(session.owner!==owner||session.role!=="staff")throw Error("auth");

@@ -3,7 +3,7 @@ import {connection,disconnect,labels} from "../lib/sheets-client";
 import React,{useEffect,useState} from "react";
 import {friday,shift,validDate,weekSum,today} from "../lib/report";
 import {editableMetrics as intakeMetrics} from "../lib/google-intake";
-import {names,teamMode,selectedMember,draftMode,personalMode,leaveTeam,clearTeam} from "../lib/team-client";
+import {phoneEntry,directBase,currentKey,names,teamMode,selectedMember,draftMode,personalMode,leaveTeam,clearTeam} from "../lib/team-client";
 import {DayTransfer,Outbox,ReceiveReports} from "./day-transfer";
 import {queuedReports,type Incoming} from "../lib/transfer";
 import {dayHint,isWeekend,needsCompletion} from "../lib/period";
@@ -193,6 +193,10 @@ export default function Journal({initialDay}:{initialDay:string}){
    </span>
    <div hidden={!!waiting}><OfflineStatus ready={device.ready}/></div>
  </div>
+ {phoneEntry&&draftMode()&&<div className="coverage-hint" role="status">
+   Сейчас открыт черновик. Общие записи не загрузились. Цифры сохранятся на этом телефоне и отправятся после проверки ссылки, пока журнал открыт.
+   {!count&&!waiting&&<button type="button" className="access-link" onClick={()=>window.open(directBase+"#staff="+selectedMember()+"."+currentKey(),"_blank","noopener,noreferrer")}>Открыть общий журнал напрямую</button>}
+ </div>}
  {teamMode&&waiting>0&&(!sheet||device.offline)&&ready===start&&!count&&!busy&&<Outbox {...queuedReports(device.s)}/>}
  {pendingDays.length>0 && <details className="reconciliation pending-dates" open={pendingDays.some(needsReview)||undefined}><summary>{pendingDays.some(needsReview)?"Есть цифры для сверки":"Даты с сохранёнными изменениями"}</summary><div className="day-checks">{pendingDays.map(date=><button type="button" key={date} onClick={()=>navigate(()=>{setArchive(false);setMode("day");setDay(date);})}>{full(date)} <small>{needsReview(date)?"Сверить цифры":"Ожидает отправки"}</small></button>)}</div></details>}
  {device.locked&&<a href="/signin-with-chatgpt?return_to=%2F" target="_top">Войти в журнал</a>}
