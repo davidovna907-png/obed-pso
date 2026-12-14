@@ -113,7 +113,7 @@ export function useDevice(activeDay:string){
  const latest=await state(db);
  set(latest);
  const queued=Object.keys(latest.pending).length||Object.keys(latest.googlePending??{}).length;
- show(formStatus || (queued?"Есть неотправленные изменения":staff?"Дневные записи синхронизированы":"Общий архив обновлён"));
+ show(formStatus || (queued?"Есть неотправленные изменения":staff?"Сохранено в общем журнале":"Общий архив обновлён"));
  }catch(e){const err=(e as Error).message;if(err==="auth"){localStorage.removeItem("ormr-owner");localStorage.removeItem("ormr-role");setRole(null);ref.current?.db.close();ref.current=null;lock(true);setReady(false);set({cells:{},pending:{}});show("Для доступа требуется вход");}
  else if(err==="blocked"){
   setOffline(true);

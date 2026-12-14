@@ -3,7 +3,7 @@ import {connection,disconnect,labels} from "../lib/sheets-client";
 import React,{useEffect,useState} from "react";
 import {friday,shift,validDate,weekSum,today} from "../lib/report";
 import {editableMetrics as intakeMetrics} from "../lib/google-intake";
-import {names,teamMode,selectedMember,leaveTeam,clearTeam} from "../lib/team-client";
+import {names,teamMode,selectedMember,personalMode,leaveTeam,clearTeam} from "../lib/team-client";
 import {DayTransfer,Outbox,ReceiveReports} from "./day-transfer";
 import {queuedReports,type Incoming} from "../lib/transfer";
 import {dayHint,isWeekend,needsCompletion} from "../lib/period";
@@ -177,15 +177,15 @@ export default function Journal({initialDay}:{initialDay:string}){
 
  return <><header className="brand"><div className="shell brand-inner"><img className="mark" alt="" src={(teamMode?"./":"/")+"runner-180.png?v=23"}/><b>ОРМР</b><span className="division">Отделение ранней медицинской реабилитации</span></div></header>
  <main className="shell"><div className="page-head">
- {ownerView?<div className="switch" aria-label="Вид отчёта">{(Object.keys(tabs) as Mode[]).map(k=><button key={k} aria-pressed={mode===k&&!archive} onClick={()=>flip(k)}>{tabs[k]}</button>)}<button aria-pressed={archive} onClick={()=>navigate(()=>setArchive(true))}>Архив</button></div>:device.role==="staff"?<div className="staff-bar"><strong>{teamMode?(sheet?labels[sheet.member]:names[selectedMember()])+" · Общий отчёт":"Общие дневные записи"}</strong><button type="button" className="access-link" disabled={busy||count>0||!!sheet&&Object.keys(device.s.pending).length+pendingEdits>0} onClick={async()=>{
-   if(teamMode){if(sheet)disconnect();else location.assign("./?link=1");return;}
+ {ownerView?<div className="switch" aria-label="Вид отчёта">{(Object.keys(tabs) as Mode[]).map(k=><button key={k} aria-pressed={mode===k&&!archive} onClick={()=>flip(k)}>{tabs[k]}</button>)}<button aria-pressed={archive} onClick={()=>navigate(()=>setArchive(true))}>Архив</button></div>:device.role==="staff"?<div className="staff-bar"><strong>{teamMode?(sheet?labels[sheet.member]:names[selectedMember()])+" · Общий отчёт":"Общие дневные записи"}</strong><button type="button" className="access-link" disabled={busy||count>0||(!!sheet||personalMode())&&Object.keys(device.s.pending).length+pendingEdits>0} onClick={async()=>{
+   if(teamMode){if(sheet)disconnect();else if(personalMode())clearTeam();else location.assign("./?link=1");return;}
    try{
      const r=await fetch("/api/staff-login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"logout"})});
      if(!r.ok)throw Error();
      localStorage.removeItem("ormr-role");localStorage.removeItem("ormr-owner");
      location.replace(device.emailLogin?"/journal":"/signout-with-chatgpt?return_to=%2Fjournal");
    }catch{setStatus("Для выхода подключитесь к интернету и повторите.");}
- }}>{teamMode&&!sheet?"Подключить":"Выйти"}</button></div>:null}</div>
+ }}>{teamMode&&!sheet&&!personalMode()?"Подключить":"Выйти"}</button></div>:null}</div>
  {ownerView&&sheet&&<div className="staff-bar"><strong>Организатор</strong><button className="access-link" disabled={busy||!!count||waiting>0} onClick={disconnect}>Выйти</button></div>}
  <div className={"availability"+(waiting?" is-waiting":"")} role="status">
    <span className="sync-info"><button className="sync-button" type="button" onClick={()=>void device.sync()} aria-label="Синхронизировать сейчас" title="Синхронизировать сейчас">↻</button>
@@ -239,7 +239,7 @@ export default function Journal({initialDay}:{initialDay:string}){
  {daily&&ready===start&&!count&&!editing&&!manual&&
    (ownerView?<ReceiveReports read={savedValue} blocked={pendingDays} submit={receive}/>:
     teamMode&&(device.offline||pendingDays.includes(day))&&byDay.get(day)!.entered&&<DayTransfer key={day} day={day} values={byDay.get(day)!.values}/>)}
- <footer><div aria-live="polite" className="state">{status||(count?"Изменено ячеек · "+count:ready!==start?"Загрузка записей…":sheet&&savedOnce?(waiting?(pendingDays.some(needsReview)?"Сверьте отличающиеся цифры":device.offline?"На телефоне. Отправим при подключении":"На телефоне. Отправляем…"):device.offline?"Проверьте связь":device.info):"")}{(count>0||editing)&&<button className="cancel-edit" type="button" disabled={busy} onClick={()=>{setDrafts({});setEditing(false);setStatus("");}}>Отменить правки</button>}</div><button className="print action-print" onClick={()=>setPrintReport(snapshot())} disabled={!device.ready||busy||count>0}><Icon name="print"/>Печать</button><button className="print action-edit" disabled={busy||!device.ready||editing||!daily} onClick={()=>{setEditing(true);setStatus("Можно менять заполненные ячейки");}}>{teamMode&&<Icon name="edit"/>}<span className="regular-label">{editing?"Редактирование":"Редактировать"}</span><span className="short-label">{editing?"Правка":"Изменить"}</span></button><button className="print action-picture" disabled={busy||!!count||!device.ready} onClick={()=>showPicture()} aria-label="Картинка отчёта">{teamMode&&<Icon name="image"/>}<span className="regular-label">Картинка</span><span className="short-label">Фото</span></button><button className="save" disabled={!count||busy||ready!==start} onClick={save}><Icon name="save"/>{busy?"Сохранение…":"Сохранить"}</button></footer></section>}
+ <footer><div aria-live="polite" className="state">{status||(count?"Изменено ячеек · "+count:ready!==start?"Загрузка записей…":teamMode&&savedOnce?(waiting?(pendingDays.some(needsReview)?"Сверьте отличающиеся цифры":device.offline?"На телефоне. Отправим при подключении":"На телефоне. Отправляем…"):device.offline?"Проверьте связь":device.info):"")}{(count>0||editing)&&<button className="cancel-edit" type="button" disabled={busy} onClick={()=>{setDrafts({});setEditing(false);setStatus("");}}>Отменить правки</button>}</div><button className="print action-print" onClick={()=>setPrintReport(snapshot())} disabled={!device.ready||busy||count>0}><Icon name="print"/>Печать</button><button className="print action-edit" disabled={busy||!device.ready||editing||!daily} onClick={()=>{setEditing(true);setStatus("Можно менять заполненные ячейки");}}>{teamMode&&<Icon name="edit"/>}<span className="regular-label">{editing?"Редактирование":"Редактировать"}</span><span className="short-label">{editing?"Правка":"Изменить"}</span></button><button className="print action-picture" disabled={busy||!!count||!device.ready} onClick={()=>showPicture()} aria-label="Картинка отчёта">{teamMode&&<Icon name="image"/>}<span className="regular-label">Картинка</span><span className="short-label">Фото</span></button><button className="save" disabled={!count||busy||ready!==start} onClick={save}><Icon name="save"/>{busy?"Сохранение…":"Сохранить"}</button></footer></section>}
  {printReport&&<PrintPanel report={printReport} close={()=>setPrintReport(null)}/>}
  {image&&<ImagePanel file={image} onClose={()=>setImage(null)}/>}
  </main></>;

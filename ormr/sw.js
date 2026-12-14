@@ -1,7 +1,7 @@
 const prefix="ormr:pages:";
-const cacheName=prefix+"05c65e7504d689fd";
+const cacheName=prefix+"54ca1df194b1d10b";
 const scope=self.registration.scope;
-const assets=["index.html","open.html","journal-v2.js","journal.css","manifest.webmanifest","runner-180.png","runner-192.png","runner-512.png"];
+const assets=["index.html","enter.html","open.html","journal-v3.js","journal.css","manifest.webmanifest","runner-180.png","runner-192.png","runner-512.png"];
 const urls=assets.map(path=>new URL(path,scope).href);
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   const cache=await caches.open(cacheName);
