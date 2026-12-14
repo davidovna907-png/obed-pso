@@ -3,7 +3,7 @@ import {connection,disconnect,labels} from "../lib/sheets-client";
 import React,{useEffect,useState} from "react";
 import {friday,shift,validDate,weekSum,today} from "../lib/report";
 import {editableMetrics as intakeMetrics} from "../lib/google-intake";
-import {names,teamMode,selectedMember,personalMode,leaveTeam,clearTeam} from "../lib/team-client";
+import {names,teamMode,selectedMember,draftMode,personalMode,leaveTeam,clearTeam} from "../lib/team-client";
 import {DayTransfer,Outbox,ReceiveReports} from "./day-transfer";
 import {queuedReports,type Incoming} from "../lib/transfer";
 import {dayHint,isWeekend,needsCompletion} from "../lib/period";
@@ -177,7 +177,7 @@ export default function Journal({initialDay}:{initialDay:string}){
 
  return <><header className="brand"><div className="shell brand-inner"><img className="mark" alt="" src={(teamMode?"./":"/")+"runner-180.png?v=23"}/><b>ОРМР</b><span className="division">Отделение ранней медицинской реабилитации</span></div></header>
  <main className="shell"><div className="page-head">
- {ownerView?<div className="switch" aria-label="Вид отчёта">{(Object.keys(tabs) as Mode[]).map(k=><button key={k} aria-pressed={mode===k&&!archive} onClick={()=>flip(k)}>{tabs[k]}</button>)}<button aria-pressed={archive} onClick={()=>navigate(()=>setArchive(true))}>Архив</button></div>:device.role==="staff"?<div className="staff-bar"><strong>{teamMode?(sheet?labels[sheet.member]:names[selectedMember()])+" · Общий отчёт":"Общие дневные записи"}</strong><button type="button" className="access-link" disabled={busy||count>0||(!!sheet||personalMode())&&Object.keys(device.s.pending).length+pendingEdits>0} onClick={async()=>{
+ {ownerView?<div className="switch" aria-label="Вид отчёта">{(Object.keys(tabs) as Mode[]).map(k=><button key={k} aria-pressed={mode===k&&!archive} onClick={()=>flip(k)}>{tabs[k]}</button>)}<button aria-pressed={archive} onClick={()=>navigate(()=>setArchive(true))}>Архив</button></div>:device.role==="staff"?<div className="staff-bar"><strong>{teamMode?(sheet?labels[sheet.member]:names[selectedMember()])+(draftMode()?" · Черновик":" · Общий отчёт"):"Общие дневные записи"}</strong><button type="button" className="access-link" disabled={busy||count>0||(!!sheet||personalMode())&&Object.keys(device.s.pending).length+pendingEdits>0} onClick={async()=>{
    if(teamMode){if(sheet)disconnect();else if(personalMode())clearTeam();else location.assign("./?link=1");return;}
    try{
      const r=await fetch("/api/staff-login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"logout"})});

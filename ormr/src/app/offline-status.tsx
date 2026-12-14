@@ -12,7 +12,7 @@ export default function OfflineStatus({ready}:{ready:boolean}){
   try{
    if(!("serviceWorker" in navigator))throw Error("В этом режиме браузер не поддерживает автономный запуск. Откройте журнал по значку на экране «Домой».");
    const sw=navigator.serviceWorker;
-   if(sw.controller&&await probe(sw.controller)){if(navigator.onLine)void sw.getRegistration().then(r=>r?.update()).catch(()=>{});setMessage("Готов к работе без интернета");return;}
+   if(sw.controller&&(!teamMode||sw.controller.scriptURL===new URL("./sw.js",location.href).href)&&await probe(sw.controller)){if(navigator.onLine)void sw.getRegistration().then(r=>r?.update()).catch(()=>{});setMessage("Готов к работе без интернета");return;}
    if(!navigator.onLine)throw Error("Для подготовки автономного запуска подключитесь к интернету.");
    let timer:ReturnType<typeof setTimeout>|undefined;
    try{

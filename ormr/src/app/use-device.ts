@@ -1,7 +1,7 @@
 import {connection,syncSheet} from "../lib/sheets-client";
 import {useState,useEffect,useRef,useCallback} from "react";
-import {deviceProfile,journalFetch,teamMode} from "../lib/team-client";
-import {key,state,openStore,merge,type State,type Change} from "../lib/device";
+import {draftMode,verified,personalMode,roleKey,ownerKey,deviceProfile,journalFetch,teamMode} from "../lib/team-client";
+import {draftOnly,key,state,openStore,merge,type State,type Change} from "../lib/device";
 import {editableMetrics as intakeMetrics,type Intake} from "../lib/google-intake";
 type JournalRole="staff"|"owner";
 import type {Cell} from "../lib/report";
@@ -22,9 +22,13 @@ export function useDevice(activeDay:string){
  const ref=useRef<{db:IDBDatabase;owner:string}|null>(null),inFlight=useRef(false),repeat=useRef(false);
  const sync=useCallback(async function run(){
  if(inFlight.current){repeat.current=true;return;}inFlight.current=true;
- async function attach(owner:string){if(!owner)throw Error("first");if(ref.current?.owner!==owner){const db=await openStore(owner);ref.current?.db.close();ref.current={db,owner};}const a=ref.current!;set(await state(a.db));setReady(true);lock(false);return a;}
+ async function attach(owner:string){if(!owner)throw Error("first");if(ref.current?.owner!==owner){const db=await openStore(owner);ref.current?.db.close();ref.current={db,owner};}const a=ref.current!;draftOnly(a.db,draftMode());set(await state(a.db));setReady(true);lock(false);return a;}
  try{let owner:string;let access:JournalRole;const day=selected.current;
  const sheet=connection();
+ if(draftMode()&&!sheet&&!ref.current){
+  await attach(deviceProfile()||"");setRole("staff");setOffline(true);
+  show("Черновик на телефоне. Общие записи пока недоступны.");
+ }
  if(sheet){
   const {db}=await attach(sheet.profile);
   setRole(sheet.member===2?'owner':'staff');
@@ -44,15 +48,18 @@ export function useDevice(activeDay:string){
   return;
  }
  try{if(!navigator.onLine)throw Error("offline");const session=(await api<{owner:string;role:JournalRole;emailLogin?:boolean}>("/api/archive?profile=1")).body;
- owner=session.owner;access=session.role;setEmailLogin(Boolean(session.emailLogin));if(access!=="owner"&&access!=="staff")throw Error("auth");if(!/^[a-f0-9]{64}$/.test(owner))throw Error("auth");}
+ owner=session.owner;access=session.role;
+ if(personalMode()&&(access!=="staff"||owner!==deviceProfile()))throw Error("auth");
+ if(draftMode())verified();
+ setEmailLogin(Boolean(session.emailLogin));if(access!=="owner"&&access!=="staff")throw Error("auth");if(!/^[a-f0-9]{64}$/.test(owner))throw Error("auth");}
  catch(e){
   if((e as Error).message==="auth"||(!teamMode&&(e as Error).message==="blocked"))throw e;
-  const cachedRole=teamMode?"staff":localStorage.getItem("ormr-role");
+  const cachedRole=teamMode?"staff":localStorage.getItem(roleKey);
   if(cachedRole!=="staff" && cachedRole!=="owner")throw Error("first");
-  await attach((teamMode?deviceProfile():localStorage.getItem("ormr-owner"))||"");setRole(cachedRole);setOffline(true);
-  show(teamMode&&navigator.onLine?"Общий журнал недоступен. Сохранение на телефоне":"Без связи · изменения сохраняются на этом устройстве");return;
+  await attach((teamMode?deviceProfile():localStorage.getItem(ownerKey))||"");setRole(cachedRole);setOffline(true);
+  show(draftMode()?"Черновик на телефоне. Отправим после проверки ссылки.":teamMode&&navigator.onLine?"Общий журнал недоступен. Сохранение на телефоне":"Без связи · изменения сохраняются на этом устройстве");return;
  }
- const {db}=await attach(owner);setOffline(false);setRole(access);localStorage.setItem("ormr-role",access);localStorage.setItem("ormr-owner",owner);
+ const {db}=await attach(owner);setOffline(false);setRole(access);localStorage.setItem(roleKey,access);localStorage.setItem(ownerKey,owner);
  const headers={"x-profile":owner,"content-type":"application/json"};const snapshot=await state(db);
  for(const [k,p] of Object.entries(snapshot.pending)){
   const idx=intakeMetrics.indexOf(p.metric);
@@ -114,7 +121,7 @@ export function useDevice(activeDay:string){
  set(latest);
  const queued=Object.keys(latest.pending).length||Object.keys(latest.googlePending??{}).length;
  show(formStatus || (queued?"Есть неотправленные изменения":staff?"Сохранено в общем журнале":"Общий архив обновлён"));
- }catch(e){const err=(e as Error).message;if(err==="auth"){localStorage.removeItem("ormr-owner");localStorage.removeItem("ormr-role");setRole(null);ref.current?.db.close();ref.current=null;lock(true);setReady(false);set({cells:{},pending:{}});show("Для доступа требуется вход");}
+ }catch(e){const err=(e as Error).message;if(err==="auth"){localStorage.removeItem(ownerKey);localStorage.removeItem(roleKey);setRole(null);ref.current?.db.close();ref.current=null;lock(true);setReady(false);set({cells:{},pending:{}});show("Для доступа требуется вход");}
  else if(err==="blocked"){
   setOffline(true);
   show("Сайт отклонил запрос. Запишите время ошибки и передайте его администратору.");

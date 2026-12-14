@@ -1,17 +1,28 @@
+import {openStore,draftOnly,state} from "./device";
 export const teamMode=location.pathname.startsWith("/obed-pso/ormr/");
 export const teamBase="https://davidovna907-png.github.io/obed-pso/ormr/";
 export const mainBase="https://ormr-zhurnal-gkb8.attentivechip64.chatgpt.site";
 export const names=["Юлия","Елена"];
 const storageKey="ormr-team-v1";
+export const direct=location.origin===mainBase;
+export const directBase=mainBase+"/obed-pso/ormr/";
+export const roleKey=direct?"ormr-direct-role":"ormr-role";
+export const ownerKey=direct?"ormr-direct-owner":"ormr-owner";
 
 export function staffLink(text:string){
   try{
     const url=new URL(text.trim());
-    if(url.origin+url.pathname!==teamBase+"enter.html")return null;
+    if(![teamBase+"enter.html",directBase,directBase+"enter.html"].includes(url.origin+url.pathname))return null;
     const m=/^#staff=([01])\.([a-f0-9]{64})$/.exec(url.hash);
     if(m)return {member:Number(m[1]),key:m[2]};
   }catch{}
   return null;
+}
+let provisional=teamMode&&localStorage.getItem(storageKey+"-draft")==="1";
+export const draftMode=()=>provisional;
+export function verified(){
+ provisional=false;
+ localStorage.removeItem(storageKey+"-draft");
 }
 let personal=teamMode&&localStorage.getItem(storageKey+"-access")==="personal";
 export const personalMode=()=>personal;
@@ -34,8 +45,9 @@ export function currentKey(){
 }
 export function leaveTeam(){
   localStorage.removeItem(storageKey+"-member");
-  localStorage.removeItem("ormr-owner");
-  localStorage.removeItem("ormr-role");
+  verified();
+  localStorage.removeItem(ownerKey);
+  localStorage.removeItem(roleKey);
   location.replace("./");
 }
 export function clearTeam(){
@@ -51,28 +63,37 @@ async function hash(input:string){
 export function deviceProfile(){
   return localStorage.getItem(storageKey+"-owner-"+activeMember);
 }
-export async function prepareTeam(key:string,member:number,individual=false){
+export async function prepareTeam(key:string,member:number,individual=false,draft=false){
   if(!/^[a-f0-9]{64}$/.test(key)||!names[member])throw Error("link");
   const person=await hash("ormr-team:"+member+":"+key);
 
   const owner=await hash(person);
-  if(individual){
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+  if(individual&&!draft){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8500);
     try{
       const r=await teamRequest("/api/archive?profile=1",{signal:controller.signal},key,member,true);
-      if(r.status===401)throw Error("auth");
+      if(r.status===401&&r.headers.get("content-type")?.includes("application/json"))throw Error("auth");
       if(!r.ok)throw Error("network");
       const session=await r.json();
       if(session.owner!==owner||session.role!=="staff")throw Error("auth");
     }finally{clearTimeout(timer);}
   }
+  if(individual){
+    const db=await openStore(owner).catch(()=>{throw Error("storage")});
+    try{
+      draftOnly(db,draft);
+      await state(db,()=>{});
+    }finally{db.close();}
+  }
+  provisional=draft;
+  localStorage.setItem(storageKey+"-draft",draft?"1":"0");
   personal=individual;
   localStorage.setItem(storageKey+"-access",personal?"personal":"legacy");
   localStorage.setItem(storageKey,key);
   localStorage.setItem(storageKey+"-member",String(member));
   localStorage.setItem(storageKey+"-owner-"+member,owner);
-  localStorage.setItem("ormr-owner",owner);
-  localStorage.setItem("ormr-role","staff");
+  localStorage.setItem(ownerKey,owner);
+  localStorage.setItem(roleKey,draft?"draft":"staff");
   activeMember=member;activeKey=key;
   return owner;
 }

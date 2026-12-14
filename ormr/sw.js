@@ -1,7 +1,7 @@
 const prefix="ormr:pages:";
-const cacheName=prefix+"54ca1df194b1d10b";
+const cacheName=prefix+"9b428cec8c2b7926";
 const scope=self.registration.scope;
-const assets=["index.html","enter.html","open.html","journal-v3.js","journal.css","manifest.webmanifest","runner-180.png","runner-192.png","runner-512.png"];
+const assets=["index.html","enter.html","open.html","journal-v4.js","journal.css","manifest.webmanifest","runner-180.png","runner-192.png","runner-512.png"];
 const urls=assets.map(path=>new URL(path,scope).href);
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   const cache=await caches.open(cacheName);
@@ -23,6 +23,12 @@ self.addEventListener("fetch",event=>{
   if(!urls.includes(path))return;
   event.respondWith((async()=>{
     const cache=await caches.open(cacheName);
+    if(event.request.mode==="navigate"&&self.navigator.onLine!==false){
+      try{
+        const latest=await fetch(event.request,{cache:"no-store"});
+        if(latest.ok)return latest;
+      }catch{}
+    }
     return await cache.match(path)||fetch(event.request);
   })());
 });
