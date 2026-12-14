@@ -1,0 +1,12 @@
+{
+  "name": "ormr-journal",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/team-build.mjs"
+  },
+  "dependencies": {
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "esbuild": "0.28.0"
+  }
+}

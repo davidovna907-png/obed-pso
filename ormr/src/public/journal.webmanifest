@@ -1,0 +1,1 @@
+{"name": "Журнал ОРМР", "short_name": "ОРМР", "start_url": "/journal", "scope": "/", "display": "standalone", "theme_color": "#075952", "background_color": "#ddf3f0", "icons": [{"src": "/runner-192.png?v=23", "type": "image/png", "sizes": "192x192"}, {"src": "/runner-512.png?v=23", "type": "image/png", "sizes": "512x512"}], "id": "/"}

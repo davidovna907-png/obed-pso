@@ -1,0 +1,122 @@
+// ОРМР. Код только для отдельной таблицы журнала.
+// Сначала опубликуйте как веб-приложение, затем один раз выполните setup в редакторе.
+function setup() {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  const url = ScriptApp.getService().getUrl() || '';
+  const match = url.match(/\/s\/([a-zA-Z0-9_-]+)\/exec$/);
+  if (!match) throw new Error('Сначала разверните проект как веб-приложение.');
+  if (!book || sha_(stamp_(book.getId())) !== 'f5ec75da3d953bded2531e6cf906d0ad890789b756d63ad0cf482ec6913c9eef') throw new Error('Откройте проект из таблицы журнала ОРМР.');
+  const settings = book.getSheetByName('Настройка'), sheet = book.getSheetByName('Журнал');
+  if (!settings || !sheet || sheet.getRange('A1').getValue() !== 'Дата') throw new Error('Проверьте вкладки журнала.');
+  const store = PropertiesService.getScriptProperties();
+  const old = store.getProperty('ormr');
+  const config = old ? JSON.parse(old) : {id: book.getId(), keys: [0,1,2].map(()=> (Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,''))};
+  if (config.id !== book.getId()) throw new Error('Другая таблица');
+  const rows = [2,0,1].map(i=>['https://davidovna907-png.github.io/obed-pso/ormr/open.html#connect='+match[1]+'.'+i+'.'+config.keys[i]]);
+  store.setProperty('ormr', JSON.stringify(config));
+  settings.getRange('B8:B10').setValues([['Организатор'],['Юлия'],['Елена']]);
+  settings.getRange('C8:C10').setValues(rows).setWrap(true).setFontColor('#054f7b');
+  settings.setRowHeights(8,3,86);
+  sheet.setFrozenRows(1).setFrozenColumns(1);
+  sheet.hideColumns(11,8);
+  settings.getRange('C5').setValue('Личные ссылки готовы. Свою ссылку оставьте у себя.');
+  SpreadsheetApp.flush();
+}
+function sha_(text) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,text,Utilities.Charset.UTF_8)
+    .map(n=>('0'+((n+256)%256).toString(16)).slice(-2)).join('');
+}
+function stamp_(id) {return sha_('ormr-v2/'+id);}
+function json_(obj) {return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);}
+function doGet() {return json_({service:'ОРМР'});}
+const metrics_=['neuro','heart','icu2_other','septic','clean','trauma','consult','consult_dynamics'];
+function dateOk_(d) {
+  return typeof d==='string' && /^20\d\d-\d\d-\d\d$/.test(d) && isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d;
+}
+function amount_(v) {return v===null||Number.isSafeInteger(v)&&v>=0&&v<=9999999;}
+function doPost(e) {
+  try {
+    if (!e.postData || e.postData.contents.length>180000) return json_({error:'input'});
+    const req=JSON.parse(e.postData.contents), conf=JSON.parse(PropertiesService.getScriptProperties().getProperty('ormr')||'null');
+    if(!conf) return json_({error:'setup'});
+    const member=conf.keys.indexOf(req.key);
+    if(member<0||typeof req.key!=='string')return json_({error:'auth'});
+    if(req.action==='hello')return json_({ok:true,member,stamp:stamp_(conf.id)});
+    const seen=new Set();
+    const changes=req.changes;
+    if(req.action!=='sync'||!dateOk_(req.day)||!Array.isArray(changes)||changes.length>400)return json_({error:'input'});
+    for(const c of changes){
+      const k=c.day+'/'+c.metric;
+      if(!dateOk_(c.day)||!metrics_.includes(c.metric)||seen.has(k)||!amount_(c.value)||!amount_(c.before)||
+        !Number.isSafeInteger(c.revision)||c.revision<0)return json_({error:'input'});
+      seen.add(k);
+    }
+    const lock=LockService.getScriptLock();
+    if(!lock.tryLock(10000))return json_({error:'busy'});
+    try {
+      const book=SpreadsheetApp.openById(conf.id), sheet=book.getSheetByName('Журнал');
+      return json_(sync_(sheet,book.getSpreadsheetTimeZone(),member,req.day,changes));
+    } finally {lock.releaseLock();}
+  }catch(e){return json_({error:'storage'});}
+}
+function load_(sheet,zone){
+  const size=sheet.getLastRow()-1, result=new Map();
+  if(size<0||sheet.getRange('A1').getValue()!=='Дата')throw Error('layout');
+  const data=size?sheet.getRange(2,1,size,18).getValues():[];
+  data.forEach((row,i)=>{
+    if(row.every(x=>x===''))return;
+    let day=row[0];
+    if(day instanceof Date)day=Utilities.formatDate(day,zone,'yyyy-MM-dd');
+    if(typeof day==='number')day=new Date((day-25569)*86400000).toISOString().slice(0,10);
+    if(!dateOk_(day)||result.has(day))throw Error('date');
+    row[0]=day;
+    for(let j=0;j<8;j++){
+      const v=row[1+j];
+      if(v!==''&&!amount_(v))throw Error('number');
+      if(row[10+j]==='')row[10+j]=v===''?0:1;
+      if(!Number.isSafeInteger(row[10+j])||row[10+j]<0)throw Error('revision');
+    }
+    result.set(day,{row,index:i+2});
+  });
+  return result;
+}
+function sync_(sheet,zone,member,day,changes){
+  let days=load_(sheet,zone), last=sheet.getLastRow();
+  const touched=new Set(), requested=new Set([day]);
+  for(const c of changes){
+    requested.add(c.day);
+    const i=metrics_.indexOf(c.metric);
+    let entry=days.get(c.day);
+    if(!entry){
+      if(c.value===null||c.revision!==0||c.before!==null)continue;
+      entry={row:[c.day,...Array(9).fill(''),...Array(8).fill(0)],index:++last};
+      days.set(c.day,entry);
+    }
+    const r=entry.row, old=r[i+1]===''?null:r[i+1];
+    if(old===c.value||r[10+i]!==c.revision||old!==c.before)continue;
+    r[i+1]=c.value===null?'':c.value;
+    r[10+i]++;
+    touched.add(c.day);
+  }
+  if(touched.size){
+    const max=sheet.getMaxRows();
+    if(last>max)sheet.insertRowsAfter(max,Math.max(100,last-max));
+    for(const d of touched){
+      const rec=days.get(d), n=rec.index, row=rec.row.slice();
+      row[0]=Math.floor(Date.parse(d+'T00:00:00Z')/86400000)+25569;
+      row[9]=row.slice(1,7).some(v=>v!=='')?'=SUM(B'+n+':G'+n+')':'';
+      sheet.getRange(n,1,1,18).setValues([row]);
+      sheet.getRange(n,1).setNumberFormat('dd.MM.yyyy');
+    }
+    SpreadsheetApp.flush();
+    days=load_(sheet,zone);
+  }
+  const cells=[];
+  for(const [d,{row}] of days){
+    if(member!==2&&!requested.has(d))continue;
+    metrics_.forEach((metric,i)=>{
+      if(row[i+10]||row[i+1]!=='')cells.push({day:d,metric,revision:row[i+10],value:row[i+1]===''?null:row[i+1]});
+    });
+  }
+  return {ok:true,member,cells,days:Array.from(requested)};
+}
