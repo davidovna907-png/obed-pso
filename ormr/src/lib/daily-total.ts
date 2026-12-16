@@ -1,3 +1,4 @@
+import {unitMetric} from "./units";
 import {weekSum} from "./report";
 
 // Historical component counts are kept intact. A saved pair (even a cleared cell)
@@ -12,7 +13,7 @@ export const departments = [
   {id:"trauma",label:"Травма"},
 ];
 export const summary = [
-  {id:"total",label:"Всего охвачено",members:departments.map(d=>d.id)},
+  {id:"total",label:"Всего охвачено",members:[...departments.map(d=>d.id),unitMetric]},
 ];
 export const fields = [
   ...departments.map(({id,label})=>{
@@ -23,7 +24,7 @@ export const fields = [
   {id:"consult_dynamics",group:"Консультации",label:"В динамике"},
 ];
 export function isStoredMetric(id:unknown){
-  return typeof id==="string" && (fields.some(f=>f.id===id)||Object.values(pairs).flat().includes(id)||id==="discharge");
+  return typeof id==="string" && (fields.some(f=>f.id===id)||Object.values(pairs).flat().includes(id)||id==="discharge"||id===unitMetric);
 }
 type Read=(id:string)=>number|null;
 export function combined(id:string,read:Read,exists=(key:string)=>read(key)!==null){
@@ -32,10 +33,11 @@ export function combined(id:string,read:Read,exists=(key:string)=>read(key)!==nu
 export function dailyReport(read:Read,exists?:(key:string)=>boolean){
   const values:Record<string,number|null>={};
   for(const field of fields)values[field.id]=combined(field.id,read,exists);
+  values[unitMetric]=read(unitMetric)??null;
   for(const row of summary)values[row.id]=weekSum(row.members.map(id=>values[id]));
   return {
     values,
-    entered:fields.some(field=>values[field.id]!==null),
+    entered:values[unitMetric]!==null||fields.some(field=>values[field.id]!==null),
     missing:departments.filter(({id})=>values[id]===null),
   };
 }

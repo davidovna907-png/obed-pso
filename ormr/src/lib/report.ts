@@ -12,5 +12,5 @@ export const shift = (day:string, delta:number) => new Date(Date.parse(day+"T12:
 export const friday = (day:string) => shift(day,-((new Date(day+"T12:00:00Z").getUTCDay()+2)%7));
 export const validDate = (day:unknown):day is string => typeof day==="string" && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day+"T12:00:00Z")) && shift(day,0)===day;
 export function today(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Yekaterinburg",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
-export type Cell = {day:string;metric:string;value:number|null;revision:number};
+export type Cell = {day:string;metric:string;value:number|null;revision:number;units?:string|null};
 export function weekSum(values:(number|null|undefined)[]){const filled=values.filter((v):v is number=>typeof v==="number");return filled.length?filled.reduce((a,b)=>a+b,0):null;}

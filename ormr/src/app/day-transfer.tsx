@@ -26,8 +26,8 @@ export function Outbox({lines,skipped}:{lines:string[];skipped:number}){
    {!!lines.length&&<CopyLines key={lines.join("|")} text={lines.join("\n")} all/>}
  </details>;
 }
-export function DayTransfer({day,values}:{day:string;values:Values}){
- const line=format(day,values);
+export function DayTransfer({day,values,units}:{day:string;values:Values;units?:string|null}){
+ const line=format(day,values,units);
  return <details className="transfer">
     <summary>Передать цифры без синхронизации</summary>
     <p>Весь отчёт за {printDate(day)}. Передайте строку заведующей. Прочерк означает пустую ячейку.</p>
@@ -35,13 +35,13 @@ export function DayTransfer({day,values}:{day:string;values:Values}){
  </details>;
 }
 
-export function ReceiveReports({read,blocked,submit}:{read:(day:string,id:string)=>number|null;blocked:string[];submit:(changes:Incoming[])=>Promise<void>}){
+export function ReceiveReports({read,blocked,submit,unitsFor}:{unitsFor:(day:string)=>string|null|undefined;read:(day:string,id:string)=>number|null;blocked:string[];submit:(changes:Incoming[])=>Promise<void>}){
  const [input,setInput]=useState("");
  const [choices,setChoices]=useState<Record<string,boolean>>({});
  const [sending,setSending]=useState(false);
  const [message,setMessage]=useState("");
  const parsed=input.trim()?parseReports(input):null;
- const dates=parsed?.result?differences(parsed.result,read):[];
+ const dates=parsed?.result?differences(parsed.result,read,parsed.units,unitsFor):[];
  const picked=dates.filter(d=>!blocked.includes(d.day)).flatMap(d=>d.changes.filter(c=>choices[c.key]??(c.before===null)));
  const hasPrior=dates.some(d=>d.changes.some(c=>c.before!==null));
  async function save(){

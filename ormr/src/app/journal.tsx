@@ -1,6 +1,8 @@
 import {connection,disconnect,labels} from "../lib/sheets-client";
 "use client";
 import React,{useEffect,useState} from "react";
+import {UnitsRow} from "./units-row";
+import {entriesOf,unpack,unitKey,unitMetric,validateEntries,type Entry} from "../lib/units";
 import {friday,shift,validDate,weekSum,today} from "../lib/report";
 import {editableMetrics as intakeMetrics} from "../lib/google-intake";
 import MailReport from "./mail-report";
@@ -17,7 +19,7 @@ import {PrintPanel} from "./print-report";
 import OfflineStatus from "./offline-status";
 import {dailyReport,combined,fields,summary} from "../lib/daily-total";
 import {ImagePanel,picture,type ImageReport} from "./report-picture";
-type Draft={day:string;metric:string;text:string;revision:number;source:"journal"|"form";initial?:number|null};
+type Draft={entries?:Entry[];units?:string|null;day:string;metric:string;text:string;revision:number;source:"journal"|"form";initial?:number|null};
 type Drafts=Record<string,Draft>;
 const key=(day:string,metric:string)=>day+"/"+metric;
 const pretty=(day:string,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat("ru-RU",{timeZone:"UTC",...options}).format(new Date(day+"T12:00:00Z"));
@@ -63,7 +65,46 @@ export default function Journal({initialDay}:{initialDay:string}){
   if(draft)return draft.text!==""&&/^\d{1,7}$/.test(draft.text)?Number(draft.text):null;
   return savedValue(d,id);
  }
+ const uk=key(day,unitMetric),ud=drafts[uk],uc=cells[uk],up=device.s.pending[uk],ur=device.s.cells[uk];
+ const [showUnitError,warnUnits]=useState(false);
+ const extraEntries=ud?.entries??entriesOf(uc?.units);
+ const suggestedNames=new Map<string,string>();
+ for(const cell of Object.values(cells)){
+  if(cell.metric===unitMetric&&cell.units&&cell.day!==day){
+   for(const [label] of unpack(cell.units))suggestedNames.set(unitKey(label),label);
+  }
+ }
+ for(const entry of extraEntries)suggestedNames.delete(unitKey(entry.name));
+ const extra=validateEntries(extraEntries);
+ const unitConflict=ud&&ud.revision!==(uc?.revision??0)?uc:up&&up.revision!==(ur?.revision??0)?ur:undefined;
+ function changeUnits(entries:Entry[]){
+   const parsed=validateEntries(entries);
+   setStatus("");warnUnits(false);
+   setDrafts(old=>{
+    const next={...old};
+    if(!parsed.error&&parsed.packed===(uc?.units??null)&&(entries.length<=entriesOf(uc?.units).length||!parsed.packed))delete next[uk];
+    else next[uk]={day,metric:unitMetric,source:"journal",text:parsed.value?.toString()??"",entries,units:parsed.packed,
+      revision:old[uk]?.revision??uc?.revision??0,initial:old[uk]?.initial??uc?.value??null};
+    return next;
+   });
+ }
+ function resolveUnits(own:boolean){
+   if(!ud){void device.resolve(uk,own);return;}
+   setDrafts(old=>{const next={...old};if(own)next[uk]={...ud,revision:uc?.revision??0};else delete next[uk];return next;});
+ }
  const byDay = new Map(days.map(date => [date, dailyReport(id => value(date, id),()=>true)]));
+ // Rows in reports are grouped by the same department across all dates.
+ const unitsByName=new Map<string,string>();
+ for(const date of days){
+   const packed=drafts[key(date,unitMetric)]?.entries?drafts[key(date,unitMetric)].units:cells[key(date,unitMetric)]?.units;
+   for(const [name,n] of unpack(packed)){
+    const id="unit/"+unitKey(name);
+    if(!unitsByName.has(id))unitsByName.set(id,name);
+    byDay.get(date)!.values[id]=n;
+   }
+ }
+ const extraFields=Array.from(unitsByName,([id,label])=>({id,group:"Другие отделения",label}));
+ const displayFields=[...fields.slice(0,6),...extraFields,...fields.slice(6)];
  const recordedDays = days.filter(date => byDay.get(date)!.entered);
  const partialDays = recordedDays.filter(date => needsCompletion(date,byDay.get(date)!));
  function reportValue(date: string, id: string) {
@@ -72,7 +113,7 @@ export default function Journal({initialDay}:{initialDay:string}){
  function periodValue(id: string) {
    return weekSum(days.map(date => reportValue(date, id)));
  }
- const note = "В «Другие» учтите ОРИТ-2 вне ПСО. Консультации отдельно.";
+ const note = "ОРИТ-2 «Другие» — вне ПСО. Консультации считаются отдельно.";
  const guidance=daily?dayHint(day):"Пустые выходные не считаются пропусками. Итоги учитывают цифры по датам записей.";
  const currentDay=today();
  const lastWeek=shift(friday(currentDay),-7);
@@ -89,7 +130,7 @@ export default function Journal({initialDay}:{initialDay:string}){
        + (partialDays.length ? ". С неполными данными по отделениям: " + partialDays.length : "") + ".";
  function snapshot():ImageReport{
   return {title:titles[mode],period,columns:weekly?[...days.map(short),"Итого"]:[daily?"Количество":"Итого"],
-   rows:[...summary.map(row=>({...row,group:""})),...fields].map(m=>({label:(m.group?m.group+" · ":"")+m.label,
+   rows:[...summary.map(row=>({...row,group:""})),...displayFields].map(m=>({label:(m.group?m.group+" · ":"")+m.label,
     values:[...(weekly?days.map(d=>reportValue(d,m.id)):[]),periodValue(m.id)].map(v=>v==null?"—":String(v))})),
    note:[sourceNote,note,guidance,coverage,pendingNote].filter(Boolean).join(" "),filename:"ОРМР_"+mode+"_"+start+".png"};
  }
@@ -101,13 +142,15 @@ export default function Journal({initialDay}:{initialDay:string}){
  const valid=(text:string)=>text===""||/^\d{1,7}$/.test(text);
  async function save(){
   if(!count||busy)return;
+  if(ud&&extra.error){warnUnits(true);requestAnimationFrame(()=>document.querySelector(".unit-review")?.scrollIntoView({block:"center"}));return;}
+  if(unitConflict&&ud){setStatus("Сверьте другие отделения с общей записью.");return;}
   const entries=Object.values(drafts);
   if(entries.some(v=>!valid(v.text)||v.source==="form"&&v.text==="")){setStatus(showingGoogle?"Заполните исправляемые ячейки. Если пациентов не было, введите 0.":"Проверьте выделенные ячейки.");return;}
   if(entries.some(entry=>entry.source!==(fromForm(entry.day,entry.metric)?"form":"journal"))){setStatus("За эту дату поступил отчёт. Откройте дату заново и сверьте цифры перед сохранением.");return;}
   setBusy(true);
   try{
    const local=entries.filter(d=>d.source==="journal").map(d=>({
-     day:d.day,metric:d.metric,revision:d.revision,baseTotal:d.initial??null,shared:!manual&&intakeMetrics.includes(d.metric),
+     day:d.day,metric:d.metric,units:d.units,revision:d.revision,baseTotal:d.initial??null,shared:!manual&&intakeMetrics.includes(d.metric),
      value:d.text===""?null:Number(d.text)
    }));
    const formEdits=entries.filter(d=>d.source==="form").map(d=>({
@@ -178,7 +221,7 @@ export default function Journal({initialDay}:{initialDay:string}){
  const canFill=byDay.get(day)?.missing.some(section=>!drafts[key(day,section.id)]&&!device.s.pending[key(day,section.id)]);
 
  return <><header className="brand"><div className="shell brand-inner"><img className="mark" alt="" src={(teamMode?"./":"/")+"runner-180.png?v=23"}/><b>ОРМР</b><span className="division">Отделение ранней медицинской реабилитации</span></div></header>
- <main className="shell"><div className="page-head">
+ <main className="shell journal-screen"><div className="page-head">
  {ownerView?<div className="switch" aria-label="Вид отчёта">{(Object.keys(tabs) as Mode[]).map(k=><button key={k} aria-pressed={mode===k&&!archive} onClick={()=>flip(k)}>{tabs[k]}</button>)}<button aria-pressed={archive} onClick={()=>navigate(()=>setArchive(true))}>Архив</button></div>:device.role==="staff"?<div className="staff-bar"><strong>{teamMode?(sheet?labels[sheet.member]:names[selectedMember()])+(draftMode()?" · Черновик":" · Общий отчёт"):"Общие дневные записи"}</strong><button type="button" className="access-link" disabled={busy||count>0||(!!sheet||personalMode())&&Object.keys(device.s.pending).length+pendingEdits>0} onClick={async()=>{
    if(teamMode){if(sheet)disconnect();else if(personalMode())clearTeam();else location.assign("./?link=1");return;}
    try{
@@ -203,24 +246,28 @@ export default function Journal({initialDay}:{initialDay:string}){
  {teamMode&&waiting>0&&(!sheet||device.offline)&&ready===start&&!count&&!busy&&<Outbox {...queuedReports(device.s)}/>}
  {pendingDays.length>0 && <details className="reconciliation pending-dates" open={pendingDays.some(needsReview)||undefined}><summary>{pendingDays.some(needsReview)?"Есть цифры для сверки":"Даты с сохранёнными изменениями"}</summary><div className="day-checks">{pendingDays.map(date=><button type="button" key={date} onClick={()=>navigate(()=>{setArchive(false);setMode("day");setDay(date);})}>{full(date)} <small>{needsReview(date)?"Сверить цифры":"Ожидает отправки"}</small></button>)}</div></details>}
  {device.locked&&<a href="/signin-with-chatgpt?return_to=%2F" target="_top">Войти в журнал</a>}
- {ownerView&&archive?<History s={device.s} open={(d,k)=>navigate(()=>{setArchive(false);setMode(k);setDay(d);})}/>:<section className="paper"><div className="paper-head"><div><div className="eyebrow">{titles[mode]}</div><h2>{period}</h2>
+ {ownerView&&archive?<History s={device.s} open={(d,k)=>navigate(()=>{setArchive(false);setMode(k);setDay(d);})}/>:<section className="paper report-card"><div className="paper-head"><div><div className="eyebrow">{titles[mode]}</div><h2>{period}</h2>
  {weekly&&<p>Сдача {short(reportDate)}</p>}</div>
  <div className="date-actions">
  {weekly&&start!==lastWeek&&<button type="button" className="date-shortcut" onClick={()=>navigate(()=>setDay(lastWeek))}>К сдаче {short(shift(lastWeek,7))}</button>}
  {daily&&day!==currentDay&&<button type="button" className="date-shortcut" onClick={()=>goToDate(currentDay)}>Сегодня</button>}
  <div className="nav"><button aria-label="Предыдущий период" onClick={()=>navigate(()=>setDay(move(mode,day,-1)))}><Icon name="left"/></button>
- <input aria-label={weekly?"Дата сдачи отчёта":"Дата отчёта"} type="date" value={weekly?reportDate:day} onChange={e=>{const d=e.target.value;if(validDate(d))navigate(()=>setDay(weekly?shift(friday(d),-7):d));}}/>
+ <label className="date-picker" title="Выбрать дату"><Icon name="day"/><input aria-label={weekly?"Дата сдачи отчёта":"Дата отчёта"} type="date" value={weekly?reportDate:day} onChange={e=>{const d=e.target.value;if(validDate(d))navigate(()=>setDay(weekly?shift(friday(d),-7):d));}}/></label>
  <button aria-label="Следующий период" onClick={()=>navigate(()=>setDay(move(mode,day,1)))}><Icon name="right"/></button></div></div></div>
  {device.offline && daily && (device.role==="staff"||sheet) && !device.s.loadedDays?.[day] && <p className="coverage-hint">Эта дата ещё не загружалась. Можно внести цифры сейчас. При подключении журнал сверит их с общей записью.</p>}
  {ownerView&&googleDay&&<div className="availability source-choice"><span>{showingGoogle?"В сводку входит отчёт из формы с учётом правок.":sourceNote}</span><button type="button" onClick={()=>navigate(()=>setManual(showingGoogle))}>{showingGoogle?"Ручная запись":"Вернуться к сводке"}</button></div>}
  {reviewLegacy&&<div className="legacy-note">В старом поле «Всего» указано {legacyTotal}. По первичным МДРК сейчас {reportTotal??"нет данных"}. В сводке учтены только строки отделений.</div>}
- <div className="journal-totals" aria-label="Итоги отчёта">{summary.map(m=><div key={m.id}><span>{m.label}</span><output aria-label={m.label}>{ready===start?periodValue(m.id)??"—":"…"}</output></div>)}</div>
+ <div className="journal-totals" aria-label="Итоги отчёта">{summary.map(m=><div key={m.id}><span>{m.label}</span><output key={String(reportTotal)} aria-live="polite" aria-label={m.label}>{ready===start?periodValue(m.id)??"—":"…"}</output></div>)}</div>
  <table className={weekly?"weekly":"daily"}><colgroup><col className="groupcol"/><col className="labelcol"/>{weekly?days.map(d=><col key={d} className="daycol"/>):null}<col className="numcol"/></colgroup>
  <thead><tr><th colSpan={2} scope="col">Отделение / показатель</th>{weekly&&days.map(d=><th key={d} className="daycol" scope="col">{pretty(d,{weekday:"short"})}<br/>{short(d)}</th>)}<th scope="col">{daily?<><span className="regular-label">Количество</span><span className="short-label">Кол-во</span></>:"Итого"}</th></tr></thead>
- <tbody>{fields.map((m,i)=>{const groupFirst=fields[i-1]?.group!==m.group;const v=periodValue(m.id);return <tr key={m.id} className={m.id==="consult"?"consult-start":undefined}>
- {groupFirst&&<th rowSpan={fields.filter(row=>row.group===m.group).length} className="group" scope="rowgroup">{m.group}</th>}<th scope="row" colSpan={m.group?1:2} className={m.group?"sub":""}>{m.label}</th>
+ <tbody>{(daily?fields:displayFields).map((m,i,rows)=>{const groupFirst=rows[i-1]?.group!==m.group;const v=periodValue(m.id);return <React.Fragment key={m.id}>
+ {daily&&m.id==="consult"&&!sheet&&<UnitsRow suggestions={[...suggestedNames.values()]} entries={extraEntries} change={changeUnits} dirty={!!ud} error={showUnitError&&ud?extra.error:""}
+    disabled={ready!==start||busy} locked={!editing&&uc?.value!=null&&!ud}
+    conflict={unitConflict} resolve={resolveUnits}/>}
+ <tr className={m.id==="consult"?"consult-start":undefined}>
+ {groupFirst&&<th rowSpan={rows.filter(row=>row.group===m.group).length} className="group" scope="rowgroup">{m.group}</th>}<th scope="row" colSpan={m.group?1:2} className={m.group?"sub":""}>{m.label}</th>
  {weekly&&days.map(d=><td key={d} className="daycol dayval">{reportValue(d,m.id)??"—"}</td>)}
- <td>{daily?field(day,m.id,(m.group+" "+m.label).trim()): <span className="sum">{ready===start?v??"—":"…"}</span>}</td></tr>;})}</tbody></table>
+ <td>{daily?field(day,m.id,(m.group+" "+m.label).trim()): <span className="sum">{ready===start?v??"—":"…"}</span>}</td></tr></React.Fragment>;})}</tbody></table>
  <div className="caption">{note}{guidance&&<strong className="calendar-help">{guidance}</strong>}</div>
  {ready===start && daily && partialDays.length>0 && <div className="coverage-hint">
    <span>Пустых отделений · {byDay.get(day)!.missing.length}</span>
@@ -244,9 +291,9 @@ export default function Journal({initialDay}:{initialDay:string}){
    </div>
  </details>}
  {daily&&ready===start&&!count&&!editing&&!manual&&
-   (ownerView?<ReceiveReports read={savedValue} blocked={pendingDays} submit={receive}/>:
-    teamMode&&(device.offline||pendingDays.includes(day))&&byDay.get(day)!.entered&&<DayTransfer key={day} day={day} values={byDay.get(day)!.values}/>)}
- <footer><div aria-live="polite" className="state">{status||(count?"Изменено ячеек · "+count:ready!==start?"Загрузка записей…":teamMode&&savedOnce?(waiting?(pendingDays.some(needsReview)?"Сверьте отличающиеся цифры":device.offline?"На телефоне. Отправьте отчёт по почте":"На телефоне. Отправляем…"):device.offline?"Проверьте связь":device.info):"")}{(count>0||editing)&&<button className="cancel-edit" type="button" disabled={busy} onClick={()=>{setDrafts({});setEditing(false);setStatus("");}}>Отменить правки</button>}</div><button className="print action-print" onClick={()=>setPrintReport(snapshot())} disabled={!device.ready||busy||count>0}><Icon name="print"/>Печать</button><button className="print action-edit" disabled={busy||!device.ready||editing||!daily} onClick={()=>{setEditing(true);setStatus("Можно менять заполненные ячейки");}}>{teamMode&&<Icon name="edit"/>}<span className="regular-label">{editing?"Редактирование":"Редактировать"}</span><span className="short-label">{editing?"Правка":"Изменить"}</span></button><button className="print action-picture" disabled={busy||!!count||!device.ready} onClick={()=>showPicture()} aria-label="Картинка отчёта">{teamMode&&<Icon name="image"/>}<span className="regular-label">Картинка</span><span className="short-label">Фото</span></button><button className="save" disabled={!count||busy||ready!==start} onClick={save}><Icon name="save"/>{busy?"Сохранение…":"Сохранить"}</button></footer></section>}
+   (ownerView?<ReceiveReports unitsFor={d=>cells[key(d,unitMetric)]?.units} read={savedValue} blocked={pendingDays} submit={receive}/>:
+    teamMode&&(device.offline||pendingDays.includes(day))&&byDay.get(day)!.entered&&<DayTransfer key={day} day={day} values={byDay.get(day)!.values} units={uc?.units}/>)}
+ <footer className={count||editing?"is-editing":""}><div aria-live="polite" className="state">{status||(count?"Изменено ячеек · "+count:ready!==start?"Загрузка записей…":teamMode&&savedOnce?(waiting?(pendingDays.some(needsReview)?"Сверьте отличающиеся цифры":device.offline?"На телефоне. Отправьте отчёт по почте":"На телефоне. Отправляем…"):device.offline?"Проверьте связь":device.info):"")}{(count>0||editing)&&<button className="cancel-edit" type="button" disabled={busy} onClick={()=>{setDrafts({});setEditing(false);setStatus("");}}>Отменить правки</button>}</div><button className="print action-print" onClick={()=>setPrintReport(snapshot())} disabled={!device.ready||busy||count>0}><Icon name="print"/>Печать</button><button className="print action-edit" disabled={busy||!device.ready||editing||!daily} onClick={()=>{setEditing(true);setStatus("Можно менять заполненные ячейки");}}><Icon name="edit"/><span className="regular-label">{editing?"Редактирование":"Редактировать"}</span><span className="short-label">{editing?"Правка":"Изменить"}</span></button><button className="print action-picture" disabled={busy||!!count||!device.ready} onClick={()=>showPicture()} aria-label="Картинка отчёта"><Icon name="image"/><span className="regular-label">Картинка</span><span className="short-label">Фото</span></button><button className="save" disabled={!count||busy||ready!==start} onClick={save}><Icon name="save"/>{busy?"Сохранение…":"Сохранить"}</button></footer></section>}
  {printReport&&<PrintPanel report={printReport} close={()=>setPrintReport(null)}/>}
  {image&&<ImagePanel file={image} onClose={()=>setImage(null)}/>}
  </main></>;
