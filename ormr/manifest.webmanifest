@@ -1,7 +1,7 @@
 {
   "name": "Журнал ОРМР",
   "short_name": "ОРМР",
-  "start_url": "./",
+  "start_url": "./home.html",
   "scope": "./",
   "display": "standalone",
   "theme_color": "#075952",

@@ -6,7 +6,8 @@ export const names=["Юлия","Елена"];
 const storageKey="ormr-team-v1";
 export const direct=location.origin===mainBase;
 // A separate entry path avoids earlier installed versions serving cached login HTML.
-export const phoneEntry=location.origin+location.pathname===teamBase+"phone.html";
+export const homeEntry=location.pathname==="/obed-pso/ormr/home.html";
+export const phoneEntry=homeEntry||location.origin+location.pathname===teamBase+"phone.html";
 export const directBase=mainBase+"/obed-pso/ormr/";
 export const roleKey=direct?"ormr-direct-role":"ormr-role";
 export const ownerKey=direct?"ormr-direct-owner":"ormr-owner";
@@ -14,7 +15,7 @@ export const ownerKey=direct?"ormr-direct-owner":"ormr-owner";
 export function staffLink(text:string){
   try{
     const url=new URL(text.trim());
-    if(![teamBase+"enter.html",teamBase+"phone.html",directBase,directBase+"enter.html"].includes(url.origin+url.pathname))return null;
+    if(![teamBase+"enter.html",teamBase+"phone.html",teamBase+"home.html",directBase,directBase+"home.html",directBase+"enter.html"].includes(url.origin+url.pathname))return null;
     // Earlier invitations included an optional sealed mail address. Ignore it.
     const m=/^#staff=([01])\.([a-f0-9]{64})(?:&card=([a-zA-Z0-9_-]{45,580}))?$/.exec(url.hash);
     if(m)return {member:Number(m[1]),key:m[2]};
@@ -111,7 +112,7 @@ function teamRequest(path:string,opts:RequestInit,key:string,person:number,indiv
   const headers=new Headers(opts.headers);
   return fetch(mainBase+"/api/team",{
     method:"POST",credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",
-    headers:{"Content-Type":"text/plain;charset=UTF-8"},signal:opts.signal,
+    headers:{"Content-Type":"text/plain;charset=UTF-8"},signal:opts.signal,keepalive:opts.method==="POST"||opts.method==="PATCH",
     body:JSON.stringify({
       path,method:opts.method??"GET",profile:headers.get("x-profile"),
       key,person,access:individual?"personal":undefined,body:opts.body?JSON.parse(String(opts.body)):undefined

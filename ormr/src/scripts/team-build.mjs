@@ -37,18 +37,19 @@ const html=`<!doctype html>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./runner-180.png?v=23">
 <link rel="icon" href="./runner-192.png?v=23">
-<link rel="stylesheet" href="./journal-v9.css">
+<link rel="stylesheet" href="./journal-v10.css">
 <title>Журнал ОРМР</title>
 </head>
 <body class="team-page">
 <div id="journal"><main class="access-screen">Открываем журнал ОРМР…</main></div>
-<script src="./journal-v9.js"></script>
+<script src="./journal-v10.js"></script>
 </body>
 </html>`;
 const manifest=JSON.parse(await readFile("public/journal.webmanifest","utf8"));
-manifest.start_url=manifest.scope=manifest.id="./";
+manifest.scope=manifest.id="./";
+manifest.start_url="./home.html";
 for(const icon of manifest.icons)icon.src="."+icon.src;
-const files={"journal-v9.js":bundle,"enter.html":html,"phone.html":html,"open.html":html,"index.html":html,"journal-v9.css":styles,"manifest.webmanifest":JSON.stringify(manifest,null,2)};
+const files={"journal-v10.js":bundle,"enter.html":html,"home.html":html,"phone.html":html,"open.html":html,"index.html":html,"journal-v10.css":styles,"manifest.webmanifest":JSON.stringify(manifest,null,2)};
 const digest=createHash("sha256");
 for(const [file,data] of Object.entries(files)){
   await writeFile(dir+"/"+file,data);

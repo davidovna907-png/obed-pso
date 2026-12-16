@@ -2,7 +2,7 @@ import React,{useState,useEffect} from "react";
 import {createRoot} from "react-dom/client";
 import Journal from "./journal";
 import {today} from "../lib/report";
-import {phoneEntry,roleKey,draftMode,direct,directBase,staffLink,personalMode,mainBase,currentKey,keyFrom,names,prepareTeam,selectedMember} from "../lib/team-client";
+import {homeEntry,phoneEntry,roleKey,draftMode,direct,directBase,staffLink,personalMode,mainBase,currentKey,keyFrom,names,prepareTeam,selectedMember} from "../lib/team-client";
 import {connection,readLink,connect,labels} from "../lib/sheets-client";
 import OfflineStatus from "./offline-status";
 
@@ -13,7 +13,8 @@ const same=incoming&&incoming.secret===connection()?.secret&&incoming.deployment
 const recognized=staff&&personalMode()&&oldReady&&staff.key===currentKey()&&staff.member===selectedMember();
 const active=!!connection()||oldReady;
 const reopen=location.search.includes('link=1');
-if(location.hash||reopen||location.pathname.endsWith('open.html')||location.pathname.endsWith('enter.html'))history.replaceState(null,"",phoneEntry?"./phone.html":"./");
+if(location.hash||reopen||location.pathname.endsWith('open.html')||location.pathname.endsWith('enter.html'))history.replaceState(null,"",homeEntry?"./home.html":phoneEntry?"./phone.html":"./");
+const installed=matchMedia("(display-mode: standalone)").matches||(navigator as Navigator&{standalone?:boolean}).standalone;
 function Start(){
  const [open,setOpen]=useState(!reopen&&(staff?!!recognized&&!connection():incoming?!!same:!!connection()||!legacy&&oldReady));
  const [invite,setInvite]=useState(staff);
@@ -82,7 +83,7 @@ function Start(){
      {person?<><p role="status">{busy?'Подключаем дневные записи…':person.member===2?'Дневные записи, сводки и архив':'Дневные записи, исправления и печать'}</p>
        <button className="save connect-primary" disabled={busy} onClick={()=>activate(person)}>{busy?'Подключение…':error?'Повторить':'Открыть журнал'}</button>
        {!busy&&<button className="access-link" onClick={()=>{setPerson(null);setError('');}}>Другая ссылка</button>}
-     </>:<><p>{phoneEntry?"В письме нажмите и удерживайте «Открыть Журнал ОРМР». Выберите «Скопировать ссылку» и вставьте её ниже. Пароль не нужен.":"Откройте свою ссылку от организатора или вставьте её ниже. В этом браузере повторный вход не понадобится."}</p>
+     </>:<><p>{installed?"Если при запуске со значка вы видите этот экран, скопируйте личную ссылку из письма и вставьте её ниже один раз. Пароль не нужен.":phoneEntry?"В письме нажмите и удерживайте «Открыть Журнал ОРМР». Выберите «Скопировать ссылку» и вставьте её ниже. Пароль не нужен.":"Откройте свою ссылку от организатора или вставьте её ниже. В этом браузере повторный вход не понадобится."}</p>
       <form onSubmit={e=>{e.preventDefault();const v=String(new FormData(e.currentTarget).get('link')||'');const c=readLink(v);
         const item=staffLink(v);
         if(item){void login(item);}
@@ -90,7 +91,14 @@ function Start(){
         else if(keyFrom(v)&&!connection()){setKey(keyFrom(v));setError('');}
         else setError("Скопируйте ссылку целиком, включая часть после знака #.");}}>
        <label htmlFor="link">Личная ссылка</label>
-       <input id="link" type={phoneEntry?"url":"password"} name="link" inputMode="url" autoComplete="off" autoCorrect="off" spellCheck={false} autoCapitalize="none" required/>
+       <input id="link" type="password" name="link" inputMode="url" autoComplete="off" autoCorrect="off" spellCheck={false} autoCapitalize="none" required/>
+       {navigator.clipboard?.readText&&<button type="button" className="access-link" disabled={busy} onClick={async()=>{
+        try{
+         const item=staffLink(await navigator.clipboard.readText());
+         if(!item){setError("Скопируйте личную ссылку из письма целиком.");return;}
+         await login(item);
+        }catch{setError("Удерживайте палец в поле и выберите «Вставить».");}
+       }}>Вставить ссылку и войти</button>}
        <button type="submit" className="save connect-primary" disabled={busy}>Подключить журнал</button>
       </form>
       {!phoneEntry&&<a className="access-link" target="_top" href={mainBase+"/signin-with-chatgpt?return_to=%2Fjournal"}>Войти как организатор</a>}</>}

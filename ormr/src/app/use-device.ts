@@ -8,7 +8,7 @@ import {editableMetrics as intakeMetrics,type Intake} from "../lib/google-intake
 type JournalRole="staff"|"owner";
 import type {Cell} from "../lib/report";
 async function api<T>(url:string,opts:RequestInit={}){
- const cancel=new AbortController(),timer=setTimeout(()=>cancel.abort(),teamMode?6500:7000);
+ const cancel=new AbortController(),timer=setTimeout(()=>cancel.abort(),opts.method==="POST"?14000:teamMode?6500:7000);
  try{const r=await journalFetch(url,{...opts,cache:"no-store",credentials:"same-origin",signal:cancel.signal});
  if(r.status===403&&!r.headers.get("content-type")?.includes("application/json"))throw Error("blocked");
  if(r.status===401||r.status===403||r.redirected)throw Error("auth");if(!r.ok&&r.status!==409)throw Error("network");
@@ -37,7 +37,7 @@ export function useDevice(activeDay:string){
    try{
     const body=await seal(selectedMember(),currentKey(),d,items);
     const r=await fetch(mainBase+"/api/inbox",{method:"POST",credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",
-     headers:{"content-type":"text/plain;charset=UTF-8"},body,signal:cancel.signal});
+     headers:{"content-type":"text/plain;charset=UTF-8"},body,signal:cancel.signal,keepalive:true});
     if(!r.ok||!r.headers.get("content-type")?.includes("application/json")||(await r.json()).status!=="received")return;
     const sent=new Set(items.map(item=>item[2]));
     set(await state(db,st=>{
@@ -48,11 +48,48 @@ export function useDevice(activeDay:string){
    }catch{return;}finally{clearTimeout(timer);transmit(false);}
   }
  }
+ // A verified device already has a profile. Save the selected day first,
+ // without waiting for an archive request on a slow mobile connection.
+ async function flushDay(db:IDBDatabase,owner:string,day:string){
+  const snapshot=await state(db);
+  if(!snapshot.loadedDays?.[day]||draftMode()){
+   if(draftMode()&&changesForDay(snapshot,day).length)await relay(db);
+   return;
+  }
+  const changes=Object.values(snapshot.pending).filter(c=>c.day===day&&!c.received&&
+    c.revision===(snapshot.cells[key(c)]?.revision??0)&&
+    !(snapshot.google?.[day]&&intakeMetrics.includes(c.metric)));
+  if(!changes.length)return;
+  transmit(true);
+  try{
+   const result=await api<{cells:Cell[]}>("/api/day",{method:"POST",headers:{"x-profile":owner},body:JSON.stringify({day,changes})});
+   if(!Array.isArray(result.body.cells))throw Error("network");
+   const next=await state(db,st=>{
+    for(const cell of result.body.cells){
+     const original=changes.find(c=>c.day===cell.day&&c.metric===cell.metric);
+     if(!original||original.value!==cell.value||(original.units??null)!==(cell.units??null)||cell.revision!==original.revision+1)continue;
+     merge(st,cell);
+     const local=st.pending[key(cell)];
+     if(local?.token===original.token)delete st.pending[key(cell)];
+     else if(local&&local.revision===original.revision)local.revision=cell.revision;
+    }
+   });
+   set(next);
+   if(!changesForDay(next,day).length){setOffline(false);show("Сохранено в общем журнале");}
+  }finally{transmit(false);}
+ }
  const sync=useCallback(async function run(){
  if(inFlight.current){repeat.current=true;return;}inFlight.current=true;
  async function attach(owner:string){if(!owner)throw Error("first");if(ref.current?.owner!==owner){const db=await openStore(owner);ref.current?.db.close();ref.current={db,owner};}const a=ref.current!;draftOnly(a.db,draftMode());set(await state(a.db));setReady(true);lock(false);return a;}
  try{let owner:string;let access:JournalRole;const day=selected.current;
  const sheet=connection();
+ if(!sheet&&personalMode()&&ref.current&&navigator.onLine&&ref.current.owner===deviceProfile()){
+  try{await flushDay(ref.current.db,ref.current.owner,day);}
+  catch(err){
+   if((err as Error).message==="auth")throw err;
+   // A dropped response is retried by the revision-checked single cell path.
+  }
+ }
  if(draftMode()&&!sheet&&!ref.current){
   await attach(deviceProfile()||"");setRole("staff");setOffline(true);
   show("Черновик на телефоне. Общие записи пока недоступны.");
@@ -167,15 +204,15 @@ export function useDevice(activeDay:string){
  useEffect(()=>{selected.current=activeDay;void sync();},[activeDay,sync]);
  useEffect(()=>{const update=()=>void sync(),timer=setInterval(()=>{if(ref.current&&!document.hidden&&navigator.onLine)update();},60000);
  const resume=()=>{if(!document.hidden)update();};document.addEventListener("visibilitychange",resume);
- window.addEventListener("online",update);window.addEventListener("offline",update);window.addEventListener("focus",update);
- return()=>{clearInterval(timer);document.removeEventListener("visibilitychange",resume);window.removeEventListener("online",update);window.removeEventListener("offline",update);window.removeEventListener("focus",update);};},[sync]);
+ window.addEventListener("pageshow",update);window.addEventListener("online",update);window.addEventListener("offline",update);window.addEventListener("focus",update);
+ return()=>{clearInterval(timer);document.removeEventListener("visibilitychange",resume);window.removeEventListener("pageshow",update);window.removeEventListener("online",update);window.removeEventListener("offline",update);window.removeEventListener("focus",update);};},[sync]);
  // A brief interruption during a mobile handoff should not leave an entire
  // queue waiting for the next minute tick. Only retry while the page is open.
  const unconfirmed=Object.values(s.pending).some(p=>!p.received)||Object.values(s.googlePending??{}).some(a=>Object.values(a).some(p=>!p.received));
  useEffect(()=>{
    if(!offline||!unconfirmed||!navigator.onLine||!ready)return;
-   const retry=setTimeout(()=>{if(!document.hidden&&navigator.onLine)void sync();},12000);
-   return ()=>clearTimeout(retry);
+   const retry=setInterval(()=>{if(!document.hidden&&navigator.onLine)void sync();},10000);
+   return ()=>clearInterval(retry);
  },[offline,unconfirmed,ready,sync]);
  async function save(list:Omit<Change,"token">[],formEdits:{day:string;index:number;value:number;expected:number}[],importing=false){
   if(!ref.current||!ready)throw Error("device");
