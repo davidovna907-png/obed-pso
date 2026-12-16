@@ -521,3 +521,17 @@
  .unit-print{display:inline;overflow-wrap:anywhere}
  .unit-heading th{font-weight:bold}
 }
+@media screen{
+ .send-day{padding:12px 14px;border:1px solid #bcd9d4;background:white;border-radius:14px;margin:8px auto;overflow-wrap:anywhere;color:#164d47;font-size:15px}
+ .send-day p{margin:6px 0 10px;font-size:14px;line-height:1.4}
+ .send-day select,.send-day input{border-radius:8px;padding:7px;color:#1b3939;background:white;border:1px solid #8ebbb6;font-size:16px;max-width:100%}
+ .send-day input{width:100%}
+ .send-day button{border-radius:11px;min-height:45px;padding:6px 10px;font-size:15px;font-weight:600}
+ .send-day button.save{width:100%;background:#08685e;color:white}
+ .send-day .send-actions{display:grid;grid-template-columns:1.6fr 1fr;gap:8px;margin:8px 0}
+ .send-day .send-actions button{border:0;color:#065754;background:#e1f1ee}
+ .send-day summary{padding:6px 0;font-size:14px}
+ .send-day .report-qr{display:block;width:min(100%,460px);height:auto;image-rendering:pixelated;margin:4px auto}
+ .send-day small{display:block;color:#4f6970;font-size:13px;line-height:1.4}
+ .send-day [role=status]{padding-top:8px;font-weight:600}
+}

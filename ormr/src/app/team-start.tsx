@@ -2,7 +2,7 @@ import React,{useState,useEffect} from "react";
 import {createRoot} from "react-dom/client";
 import Journal from "./journal";
 import {today} from "../lib/report";
-import {rememberCard,phoneEntry,roleKey,draftMode,direct,directBase,staffLink,personalMode,mainBase,currentKey,keyFrom,names,prepareTeam,selectedMember} from "../lib/team-client";
+import {phoneEntry,roleKey,draftMode,direct,directBase,staffLink,personalMode,mainBase,currentKey,keyFrom,names,prepareTeam,selectedMember} from "../lib/team-client";
 import {connection,readLink,connect,labels} from "../lib/sheets-client";
 import OfflineStatus from "./offline-status";
 
@@ -11,7 +11,6 @@ const incoming=readLink(location.href),legacy=keyFrom(location.href);
 const oldReady=!!currentKey()&&!!names[selectedMember()]&&(localStorage.getItem(roleKey)==='staff'||draftMode());
 const same=incoming&&incoming.secret===connection()?.secret&&incoming.deployment===connection()?.deployment&&incoming.member===connection()?.member;
 const recognized=staff&&personalMode()&&oldReady&&staff.key===currentKey()&&staff.member===selectedMember();
-if(staff&&recognized)rememberCard(staff);
 const active=!!connection()||oldReady;
 const reopen=location.search.includes('link=1');
 if(location.hash||reopen||location.pathname.endsWith('open.html')||location.pathname.endsWith('enter.html'))history.replaceState(null,"",phoneEntry?"./phone.html":"./");
@@ -42,7 +41,7 @@ function Start(){
       if(active||draft||(reason as Error).message!=="unreachable")throw reason;
       await prepareTeam(link.key,link.member,true,true);
     }
-    rememberCard(link);setOpen(true);
+    setOpen(true);
   }catch(e){
     const reason=(e as Error).message;
     if(reason==="existing"){setError("На устройстве уже есть записи. Откройте журнал при восстановлении связи.");return;}
@@ -69,7 +68,7 @@ function Start(){
       {unreachable&&!busy&&<>
        {!direct&&<button className="save connect-primary" onClick={()=>window.open(directBase+"#staff="+invite.member+"."+invite.key,"_blank","noopener,noreferrer")}>Открыть напрямую</button>}
        <button className="access-link" onClick={()=>login(invite,true)}>Записать на телефоне</button>
-       <p>Черновик останется в этом браузере. После сохранения можно отправить отчёт по почте.</p>
+       <p>Черновик останется в этом браузере. После сохранения журнал попробует передать отчёт автоматически.</p>
       </>}
       <button className={unreachable?"access-link":"save connect-primary"} disabled={busy} onClick={()=>login(invite)}>{busy?"Открываем…":error?"Повторить":"Открыть журнал"}</button>
       {!busy&&<button className="access-link" onClick={()=>{setInvite(null);setUnreachable(false);setError("");}}>Другая ссылка</button>}

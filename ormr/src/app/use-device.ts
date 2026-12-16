@@ -1,3 +1,5 @@
+import {changesForDay,seal} from "../lib/mail-report";
+import {currentKey,selectedMember,mainBase} from "../lib/team-client";
 import {connection,syncSheet} from "../lib/sheets-client";
 import {useState,useEffect,useRef,useCallback} from "react";
 import {draftMode,verified,personalMode,roleKey,ownerKey,deviceProfile,journalFetch,teamMode} from "../lib/team-client";
@@ -17,9 +19,35 @@ export function useDevice(activeDay:string){
  const [emailLogin,setEmailLogin]=useState(false);
  const [role,setRole]=useState<JournalRole|null>(null);
  const [s,set]=useState<State>({cells:{},pending:{}}),[ready,setReady]=useState(false),[info,show]=useState("Открываем архив…");
+ const [sending,transmit]=useState(false);
  const [offline,setOffline]=useState(false);
  const [locked,lock]=useState(false);
  const ref=useRef<{db:IDBDatabase;owner:string}|null>(null),inFlight=useRef(false),repeat=useRef(false);
+ // A sealed write contains only pending fields. A successful response is a
+ // receipt, never authority to read other days or to supersede a correction.
+ async function relay(db:IDBDatabase){
+  if(!personalMode()||!navigator.onLine||connection())return;
+  const snapshot=await state(db);
+  const days=[...new Set([selected.current,...Object.values(snapshot.pending).map(p=>p.day),...Object.keys(snapshot.googlePending??{})])];
+  for(const d of days){
+   const items=changesForDay(snapshot,d);
+   if(!items.length||new Set(items.map(x=>x[0])).size!==items.length)continue;
+   const cancel=new AbortController(),timer=setTimeout(()=>cancel.abort(),4800);
+   transmit(true);
+   try{
+    const body=await seal(selectedMember(),currentKey(),d,items);
+    const r=await fetch(mainBase+"/api/inbox",{method:"POST",credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",
+     headers:{"content-type":"text/plain;charset=UTF-8"},body,signal:cancel.signal});
+    if(!r.ok||!r.headers.get("content-type")?.includes("application/json")||(await r.json()).status!=="received")return;
+    const sent=new Set(items.map(item=>item[2]));
+    set(await state(db,st=>{
+     for(const p of Object.values(st.pending))if(p.day===d&&sent.has(p.token))p.received=true;
+     for(const p of Object.values(st.googlePending?.[d]??{}))if(sent.has(p.token))p.received=true;
+    }));
+    show("Журнал принял отчёт. Изменения заполненных полей увидит организатор.");
+   }catch{return;}finally{clearTimeout(timer);transmit(false);}
+  }
+ }
  const sync=useCallback(async function run(){
  if(inFlight.current){repeat.current=true;return;}inFlight.current=true;
  async function attach(owner:string){if(!owner)throw Error("first");if(ref.current?.owner!==owner){const db=await openStore(owner);ref.current?.db.close();ref.current={db,owner};}const a=ref.current!;draftOnly(a.db,draftMode());set(await state(a.db));setReady(true);lock(false);return a;}
@@ -57,11 +85,13 @@ export function useDevice(activeDay:string){
   const cachedRole=teamMode?"staff":localStorage.getItem(roleKey);
   if(cachedRole!=="staff" && cachedRole!=="owner")throw Error("first");
   await attach((teamMode?deviceProfile():localStorage.getItem(ownerKey))||"");setRole(cachedRole);setOffline(true);
-  show(draftMode()?"Черновик на телефоне. Общие записи пока недоступны.":teamMode&&navigator.onLine?"Общий журнал недоступен. Сохранение на телефоне":"Без связи · изменения сохраняются на этом устройстве");return;
+  show(draftMode()?"Черновик на телефоне. Общие записи пока недоступны.":teamMode&&navigator.onLine?"Общий журнал недоступен. Сохранение на телефоне":"Без связи · изменения сохраняются на этом устройстве");
+  if(ref.current)await relay(ref.current.db);return;
  }
  const {db}=await attach(owner);setOffline(false);setRole(access);localStorage.setItem(roleKey,access);localStorage.setItem(ownerKey,owner);
  const headers={"x-profile":owner,"content-type":"application/json"};const snapshot=await state(db);
  for(const [k,p] of Object.entries(snapshot.pending)){
+  if(p.received)continue;
   const idx=intakeMetrics.indexOf(p.metric);
   const imported=snapshot.google?.[p.day];
   if(idx>=0 && p.shared && imported){
@@ -95,7 +125,7 @@ export function useDevice(activeDay:string){
  let formStatus="";
  try{
   for(const [day,pending] of Object.entries(snapshot.googlePending??{})){
-   const edits=Object.entries(pending).filter(([idx,v])=>v.expected===undefined || v.expected===snapshot.google?.[day]?.values[Number(idx)] || v.value===snapshot.google?.[day]?.values[Number(idx)]);
+   const edits=Object.entries(pending).filter(([idx,v])=>!v.received&&(v.expected===undefined || v.expected===snapshot.google?.[day]?.values[Number(idx)] || v.value===snapshot.google?.[day]?.values[Number(idx)]));
    if(!edits.length)continue;
    const changes=Object.fromEntries(edits.map(([idx,v])=>[idx,v.value]));
    const expected=Object.fromEntries(edits.map(([idx,v])=>[idx,v.expected??snapshot.google?.[day]?.values[Number(idx)]]));
@@ -109,6 +139,11 @@ export function useDevice(activeDay:string){
    if(staff){
     if(google[day])(st.google??={})[day]=google[day];
     else if(st.google)delete st.google[day];
+    // Only discard the local display copy after both reads for this date.
+    // Delivered changes remain in the central journal or in owner review.
+    for(const [k,p] of Object.entries(st.pending))if(p.day===day&&p.received)delete st.pending[k];
+    for(const [idx,p] of Object.entries(st.googlePending?.[day]??{}))if(p.received)delete st.googlePending![day][Number(idx)];
+    if(!Object.keys(st.googlePending?.[day]??{}).length&&st.googlePending)delete st.googlePending[day];
     (st.loadedDays??={})[day]=true;
    }else st.google=google;
   });
@@ -119,14 +154,14 @@ export function useDevice(activeDay:string){
  }
  const latest=await state(db);
  set(latest);
- const queued=Object.keys(latest.pending).length||Object.keys(latest.googlePending??{}).length;
+ const queued=Object.values(latest.pending).some(p=>!p.received)||Object.values(latest.googlePending??{}).some(a=>Object.values(a).some(p=>!p.received));
  show(formStatus || (queued?"Есть неотправленные изменения":staff?"Сохранено в общем журнале":"Общий архив обновлён"));
  }catch(e){const err=(e as Error).message;if(err==="auth"){localStorage.removeItem(ownerKey);localStorage.removeItem(roleKey);setRole(null);ref.current?.db.close();ref.current=null;lock(true);setReady(false);set({cells:{},pending:{}});show("Для доступа требуется вход");}
  else if(err==="blocked"){
   setOffline(true);
-  show("Сайт отклонил запрос. Запишите время ошибки и передайте его администратору.");
+  show("Журнал пока не подтвердил приём.");if(ref.current)await relay(ref.current.db).catch(()=>{});
  }
- else if(err==="first"){setOffline(true);show("Для первого открытия нужен интернет");}else{setOffline(true);if(ref.current)set(await state(ref.current.db).catch(()=>({cells:{},pending:{}})));show("Не удалось обновить архив. Проверьте связь и доступность памяти устройства.");}}
+ else if(err==="first"){setOffline(true);show("Для первого открытия нужен интернет");}else{setOffline(true);if(ref.current)set(await state(ref.current.db).catch(()=>({cells:{},pending:{}})));show("Не удалось обновить архив. Проверьте связь и доступность памяти устройства.");if(ref.current)await relay(ref.current.db).catch(()=>{});}}
  finally{inFlight.current=false;if(repeat.current){repeat.current=false;setTimeout(run,0);}}
  },[]);
  useEffect(()=>{selected.current=activeDay;void sync();},[activeDay,sync]);
@@ -136,7 +171,7 @@ export function useDevice(activeDay:string){
  return()=>{clearInterval(timer);document.removeEventListener("visibilitychange",resume);window.removeEventListener("online",update);window.removeEventListener("offline",update);window.removeEventListener("focus",update);};},[sync]);
  // A brief interruption during a mobile handoff should not leave an entire
  // queue waiting for the next minute tick. Only retry while the page is open.
- const unconfirmed=Object.keys(s.pending).length+Object.keys(s.googlePending??{}).length;
+ const unconfirmed=Object.values(s.pending).some(p=>!p.received)||Object.values(s.googlePending??{}).some(a=>Object.values(a).some(p=>!p.received));
  useEffect(()=>{
    if(!offline||!unconfirmed||!navigator.onLine||!ready)return;
    const retry=setTimeout(()=>{if(!document.hidden&&navigator.onLine)void sync();},12000);
@@ -191,5 +226,5 @@ export function useDevice(activeDay:string){
   void sync();
  }
  const dayReady=ready && (role==="owner" || (role==="staff" && (offline || Boolean(s.loadedDays?.[activeDay]))));
- return {s,ready:dayReady,role,emailLogin,info,locked,offline,sync,save,resolve,resolveGoogle,resolveImported};
+ return {s,sending,ready:dayReady,role,emailLogin,info,locked,offline,sync,save,resolve,resolveGoogle,resolveImported};
 }

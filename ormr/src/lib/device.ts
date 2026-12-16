@@ -1,6 +1,6 @@
 import {withCombined,type Intake,type QueuedIntakeEdit} from "./google-intake";
 import type {Cell} from "./report";
-export type Change=Omit<Cell,"revision">&{revision:number;token:string;shared?:boolean;baseTotal?:number|null};
+export type Change=Omit<Cell,"revision">&{revision:number;token:string;received?:boolean;shared?:boolean;baseTotal?:number|null};
 export type State={localDraft?:boolean;migrated?:boolean;loadedDays?:Record<string,boolean>;cells:Record<string,Cell>;pending:Record<string,Change>;google?:Record<string,Intake>;googlePending?:Record<string,Record<number,QueuedIntakeEdit>>};
 const empty=():State=>({cells:{},pending:{}});
 export const key=(c:{day:string;metric:string})=>c.day+"/"+c.metric;

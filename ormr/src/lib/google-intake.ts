@@ -2,7 +2,7 @@ import {sections,validDate,today} from "./report";
 // Historical Google Form payloads and saved corrections use these fixed column positions.
 export const intakeMetrics = sections.flatMap(({id}) => [id, id + "_dynamics"]);
 export type Intake={day:string;values:number[];corrected?:boolean};
-export type QueuedIntakeEdit={value:number;expected?:number;token:string};
+export type QueuedIntakeEdit={value:number;expected?:number;token:string;received?:boolean};
 export function parseIntake(input:unknown):Intake[]|null{
  if(!Array.isArray(input)||input.length<1||input.length>32)return null;
  const seen=new Set<string>();

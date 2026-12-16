@@ -5,7 +5,7 @@ import {UnitsRow} from "./units-row";
 import {entriesOf,unpack,unitKey,unitMetric,validateEntries,type Entry} from "../lib/units";
 import {friday,shift,validDate,weekSum,today} from "../lib/report";
 import {editableMetrics as intakeMetrics} from "../lib/google-intake";
-import MailReport from "./mail-report";
+import ReportLink from "./mail-report";
 import {names,teamMode,selectedMember,draftMode,personalMode,leaveTeam,clearTeam} from "../lib/team-client";
 import {DayTransfer,Outbox,ReceiveReports} from "./day-transfer";
 import {queuedReports,type Incoming} from "../lib/transfer";
@@ -51,8 +51,9 @@ export default function Journal({initialDay}:{initialDay:string}){
  const showingGoogle=googleDay&&!manual;
 
  const googlePending=device.s.googlePending??{};
- const pendingEdits=Object.values(googlePending).reduce((n,row)=>n+Object.keys(row).length,0);
- const pendingDays=Array.from(new Set([...Object.values(device.s.pending).map(item=>item.day),...Object.keys(googlePending).filter(date=>Object.keys(googlePending[date]).length)])).sort();
+ const pendingEdits=Object.values(googlePending).reduce((n,row)=>n+Object.values(row).filter(p=>!p.received).length,0);
+ const receivedDay=Object.values(device.s.pending).some(p=>p.received&&p.day===day)||Object.values(googlePending[day]??{}).some(p=>p.received);
+ const pendingDays=Array.from(new Set([...Object.values(device.s.pending).filter(p=>!p.received).map(item=>item.day),...Object.keys(googlePending).filter(date=>Object.values(googlePending[date]).some(p=>!p.received))])).sort();
  const needsReview=(date:string)=>Object.entries(device.s.pending).some(([k,p])=>p.day===date&&(p.shared&&google[date]||p.revision!==(device.s.cells[k]?.revision??0)))
    || Object.entries(googlePending[date]??{}).some(([idx,p])=>p.expected!==undefined&&p.expected!==google[date]?.values[Number(idx)]&&p.value!==google[date]?.values[Number(idx)]);
  const gval=(d:string,id:string)=>{const i=intakeMetrics.indexOf(id);return i<0?null:googlePending[d]?.[i]?.value??google[d]?.values[i]??null;};
@@ -207,7 +208,7 @@ export default function Journal({initialDay}:{initialDay:string}){
    if(teamMode || device.offline || !navigator.onLine)return <main className="access-screen"><h1>Журнал ОРМР</h1><p role="status">{device.info==="Открываем архив…"?"Открываем журнал на устройстве…":device.info}</p></main>;
    return <main className="access-screen"><h1>Журнал ОРМР</h1><p role="status">{device.info}</p><a href="/signin-with-chatgpt?return_to=%2Fjournal">Войти через ChatGPT</a></main>;
  }
- const waiting=Object.keys(device.s.pending).length+pendingEdits;
+ const waiting=Object.values(device.s.pending).filter(p=>!p.received).length+pendingEdits;
  const reportDate=shift(start,7);
  function goToDate(date:string){
    navigate(()=>{setArchive(false);setMode("day");setDay(date);});
@@ -222,7 +223,7 @@ export default function Journal({initialDay}:{initialDay:string}){
 
  return <><header className="brand"><div className="shell brand-inner"><img className="mark" alt="" src={(teamMode?"./":"/")+"runner-180.png?v=23"}/><b>ОРМР</b><span className="division">Отделение ранней медицинской реабилитации</span></div></header>
  <main className="shell journal-screen"><div className="page-head">
- {ownerView?<div className="switch" aria-label="Вид отчёта">{(Object.keys(tabs) as Mode[]).map(k=><button key={k} aria-pressed={mode===k&&!archive} onClick={()=>flip(k)}>{tabs[k]}</button>)}<button aria-pressed={archive} onClick={()=>navigate(()=>setArchive(true))}>Архив</button></div>:device.role==="staff"?<div className="staff-bar"><strong>{teamMode?(sheet?labels[sheet.member]:names[selectedMember()])+(draftMode()?" · Черновик":" · Общий отчёт"):"Общие дневные записи"}</strong><button type="button" className="access-link" disabled={busy||count>0||(!!sheet||personalMode())&&Object.keys(device.s.pending).length+pendingEdits>0} onClick={async()=>{
+ {ownerView?<div className="switch" aria-label="Вид отчёта">{(Object.keys(tabs) as Mode[]).map(k=><button key={k} aria-pressed={mode===k&&!archive} onClick={()=>flip(k)}>{tabs[k]}</button>)}<button aria-pressed={archive} onClick={()=>navigate(()=>setArchive(true))}>Архив</button></div>:device.role==="staff"?<div className="staff-bar"><strong>{teamMode?(sheet?labels[sheet.member]:names[selectedMember()])+(receivedDay?" · Отчёт принят":draftMode()?" · Черновик":" · Общий отчёт"):"Общие дневные записи"}</strong><button type="button" className="access-link" disabled={busy||count>0||(!!sheet||personalMode())&&waiting>0} onClick={async()=>{
    if(teamMode){if(sheet)disconnect();else if(personalMode())clearTeam();else location.assign("./?link=1");return;}
    try{
      const r=await fetch("/api/staff-login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"logout"})});
@@ -234,16 +235,16 @@ export default function Journal({initialDay}:{initialDay:string}){
  {ownerView&&sheet&&<div className="staff-bar"><strong>Организатор</strong><button className="access-link" disabled={busy||!!count||waiting>0} onClick={disconnect}>Выйти</button></div>}
  <div className={"availability"+(waiting?" is-waiting":"")} role="status">
    <span className="sync-info"><button className="sync-button" type="button" onClick={()=>void device.sync()} aria-label="Синхронизировать сейчас" title="Синхронизировать сейчас">↻</button>
-     {waiting?<span><b>Ждут сверки с журналом · {waiting}</b><br/>{pendingDays.some(needsReview)?"Проверьте расхождения по датам.":device.offline?"Копия на телефоне. Приём писем здесь не отображается.":"Ожидаем подтверждения журнала."}</span>:count?"Есть несохранённые правки":device.info}
+     {device.sending?"Передаём отчёт в журнал…":waiting?<span><b>Ждут сверки с журналом · {waiting}</b><br/>{pendingDays.some(needsReview)?"Проверьте расхождения по датам.":device.offline?"Сохранено на телефоне. Ждём ответа журнала.":"Ожидаем подтверждения журнала."}</span>:count?"Есть несохранённые правки":receivedDay?"Журнал принял отчёт. Исправления проверит организатор.":device.info}
    </span>
    <div hidden={!!waiting}><OfflineStatus ready={device.ready}/></div>
  </div>
- {teamMode&&personalMode()&&!sheet&&(draftMode()||device.offline)&&!waiting&&<div className="coverage-hint" role="status">
-   Общий журнал недоступен. Введите цифры, нажмите «Сохранить», затем «Отправить отчёт по почте».
+ {teamMode&&personalMode()&&!sheet&&(draftMode()||device.offline)&&!waiting&&!receivedDay&&<div className="coverage-hint" role="status">
+   Введите цифры и нажмите «Сохранить». Журнал попробует передать отчёт автоматически.
  </div>}
- {teamMode&&personalMode()&&!sheet&&waiting>0&&ready===start&&!count&&!busy&&
-   <MailReport key={day} dates={pendingDays} state={device.s} day={day}/>}
- {teamMode&&waiting>0&&(!sheet||device.offline)&&ready===start&&!count&&!busy&&<Outbox {...queuedReports(device.s)}/>}
+ {teamMode&&personalMode()&&!sheet&&device.offline&&waiting>0&&ready===start&&!count&&!busy&&
+   <ReportLink sending={device.sending} retry={()=>void device.sync()} key={day} dates={pendingDays} state={device.s} day={day}/>}
+ {teamMode&&!personalMode()&&waiting>0&&(!sheet||device.offline)&&ready===start&&!count&&!busy&&<Outbox {...queuedReports(device.s)}/>}
  {pendingDays.length>0 && <details className="reconciliation pending-dates" open={pendingDays.some(needsReview)||undefined}><summary>{pendingDays.some(needsReview)?"Есть цифры для сверки":"Даты с сохранёнными изменениями"}</summary><div className="day-checks">{pendingDays.map(date=><button type="button" key={date} onClick={()=>navigate(()=>{setArchive(false);setMode("day");setDay(date);})}>{full(date)} <small>{needsReview(date)?"Сверить цифры":"Ожидает отправки"}</small></button>)}</div></details>}
  {device.locked&&<a href="/signin-with-chatgpt?return_to=%2F" target="_top">Войти в журнал</a>}
  {ownerView&&archive?<History s={device.s} open={(d,k)=>navigate(()=>{setArchive(false);setMode(k);setDay(d);})}/>:<section className="paper report-card"><div className="paper-head"><div><div className="eyebrow">{titles[mode]}</div><h2>{period}</h2>
@@ -254,7 +255,7 @@ export default function Journal({initialDay}:{initialDay:string}){
  <div className="nav"><button aria-label="Предыдущий период" onClick={()=>navigate(()=>setDay(move(mode,day,-1)))}><Icon name="left"/></button>
  <label className="date-picker" title="Выбрать дату"><Icon name="day"/><input aria-label={weekly?"Дата сдачи отчёта":"Дата отчёта"} type="date" value={weekly?reportDate:day} onChange={e=>{const d=e.target.value;if(validDate(d))navigate(()=>setDay(weekly?shift(friday(d),-7):d));}}/></label>
  <button aria-label="Следующий период" onClick={()=>navigate(()=>setDay(move(mode,day,1)))}><Icon name="right"/></button></div></div></div>
- {device.offline && daily && (device.role==="staff"||sheet) && !device.s.loadedDays?.[day] && <p className="coverage-hint">Эта дата ещё не загружалась. Можно внести цифры сейчас. При подключении журнал сверит их с общей записью.</p>}
+ {!personalMode() && device.offline && daily && (device.role==="staff"||sheet) && !device.s.loadedDays?.[day] && <p className="coverage-hint">Эта дата ещё не загружалась. Можно внести цифры сейчас. При подключении журнал сверит их с общей записью.</p>}
  {ownerView&&googleDay&&<div className="availability source-choice"><span>{showingGoogle?"В сводку входит отчёт из формы с учётом правок.":sourceNote}</span><button type="button" onClick={()=>navigate(()=>setManual(showingGoogle))}>{showingGoogle?"Ручная запись":"Вернуться к сводке"}</button></div>}
  {reviewLegacy&&<div className="legacy-note">В старом поле «Всего» указано {legacyTotal}. По первичным МДРК сейчас {reportTotal??"нет данных"}. В сводке учтены только строки отделений.</div>}
  <div className="journal-totals" aria-label="Итоги отчёта">{summary.map(m=><div key={m.id}><span>{m.label}</span><output key={String(reportTotal)} aria-live="polite" aria-label={m.label}>{ready===start?periodValue(m.id)??"—":"…"}</output></div>)}</div>
@@ -292,8 +293,8 @@ export default function Journal({initialDay}:{initialDay:string}){
  </details>}
  {daily&&ready===start&&!count&&!editing&&!manual&&
    (ownerView?<ReceiveReports unitsFor={d=>cells[key(d,unitMetric)]?.units} read={savedValue} blocked={pendingDays} submit={receive}/>:
-    teamMode&&(device.offline||pendingDays.includes(day))&&byDay.get(day)!.entered&&<DayTransfer key={day} day={day} values={byDay.get(day)!.values} units={uc?.units}/>)}
- <footer className={count||editing?"is-editing":""}><div aria-live="polite" className="state">{status||(count?"Изменено ячеек · "+count:ready!==start?"Загрузка записей…":teamMode&&savedOnce?(waiting?(pendingDays.some(needsReview)?"Сверьте отличающиеся цифры":device.offline?"На телефоне. Отправьте отчёт по почте":"На телефоне. Отправляем…"):device.offline?"Проверьте связь":device.info):"")}{(count>0||editing)&&<button className="cancel-edit" type="button" disabled={busy} onClick={()=>{setDrafts({});setEditing(false);setStatus("");}}>Отменить правки</button>}</div><button className="print action-print" onClick={()=>setPrintReport(snapshot())} disabled={!device.ready||busy||count>0}><Icon name="print"/>Печать</button><button className="print action-edit" disabled={busy||!device.ready||editing||!daily} onClick={()=>{setEditing(true);setStatus("Можно менять заполненные ячейки");}}><Icon name="edit"/><span className="regular-label">{editing?"Редактирование":"Редактировать"}</span><span className="short-label">{editing?"Правка":"Изменить"}</span></button><button className="print action-picture" disabled={busy||!!count||!device.ready} onClick={()=>showPicture()} aria-label="Картинка отчёта"><Icon name="image"/><span className="regular-label">Картинка</span><span className="short-label">Фото</span></button><button className="save" disabled={!count||busy||ready!==start} onClick={save}><Icon name="save"/>{busy?"Сохранение…":"Сохранить"}</button></footer></section>}
+    teamMode&&!personalMode()&&(device.offline||pendingDays.includes(day))&&byDay.get(day)!.entered&&<DayTransfer key={day} day={day} values={byDay.get(day)!.values} units={uc?.units}/>)}
+ <footer className={count||editing?"is-editing":""}><div aria-live="polite" className="state">{status||(count?"Изменено ячеек · "+count:ready!==start?"Загрузка записей…":teamMode&&savedOnce?(waiting?(pendingDays.some(needsReview)?"Сверьте отличающиеся цифры":device.offline?"На телефоне. Ждём подтверждения":"На телефоне. Отправляем…"):receivedDay?"Отчёт принят журналом":device.offline?"Проверьте связь":device.info):"")}{(count>0||editing)&&<button className="cancel-edit" type="button" disabled={busy} onClick={()=>{setDrafts({});setEditing(false);setStatus("");}}>Отменить правки</button>}</div><button className="print action-print" onClick={()=>setPrintReport(snapshot())} disabled={!device.ready||busy||count>0}><Icon name="print"/>Печать</button><button className="print action-edit" disabled={busy||!device.ready||editing||!daily} onClick={()=>{setEditing(true);setStatus("Можно менять заполненные ячейки");}}><Icon name="edit"/><span className="regular-label">{editing?"Редактирование":"Редактировать"}</span><span className="short-label">{editing?"Правка":"Изменить"}</span></button><button className="print action-picture" disabled={busy||!!count||!device.ready} onClick={()=>showPicture()} aria-label="Картинка отчёта"><Icon name="image"/><span className="regular-label">Картинка</span><span className="short-label">Фото</span></button><button className="save" disabled={!count||busy||ready!==start} onClick={save}><Icon name="save"/>{busy?"Сохранение…":"Сохранить"}</button></footer></section>}
  {printReport&&<PrintPanel report={printReport} close={()=>setPrintReport(null)}/>}
  {image&&<ImagePanel file={image} onClose={()=>setImage(null)}/>}
  </main></>;

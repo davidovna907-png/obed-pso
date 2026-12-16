@@ -15,18 +15,11 @@ export function staffLink(text:string){
   try{
     const url=new URL(text.trim());
     if(![teamBase+"enter.html",teamBase+"phone.html",directBase,directBase+"enter.html"].includes(url.origin+url.pathname))return null;
+    // Earlier invitations included an optional sealed mail address. Ignore it.
     const m=/^#staff=([01])\.([a-f0-9]{64})(?:&card=([a-zA-Z0-9_-]{45,580}))?$/.exec(url.hash);
-    if(m)return {member:Number(m[1]),key:m[2],card:m[3]};
+    if(m)return {member:Number(m[1]),key:m[2]};
   }catch{}
   return null;
-}
-// A private invitation can carry a sealed address card in the URL fragment.
- // Store it only for this browser and only for the corresponding staff member.
-export function rememberCard(link:NonNullable<ReturnType<typeof staffLink>>){
- if(link.card)localStorage.setItem(storageKey+"-card-"+link.member,link.card);
-}
-export function readCard(member:number){
- return localStorage.getItem(storageKey+"-card-"+member)||"";
 }
 let provisional=teamMode&&localStorage.getItem(storageKey+"-draft")==="1";
 export const draftMode=()=>provisional;
