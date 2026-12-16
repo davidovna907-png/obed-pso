@@ -6,7 +6,7 @@ import {editableMetrics as intakeMetrics,type Intake} from "../lib/google-intake
 type JournalRole="staff"|"owner";
 import type {Cell} from "../lib/report";
 async function api<T>(url:string,opts:RequestInit={}){
- const cancel=new AbortController(),timer=setTimeout(()=>cancel.abort(),teamMode?14000:7000);
+ const cancel=new AbortController(),timer=setTimeout(()=>cancel.abort(),teamMode?6500:7000);
  try{const r=await journalFetch(url,{...opts,cache:"no-store",credentials:"same-origin",signal:cancel.signal});
  if(r.status===403&&!r.headers.get("content-type")?.includes("application/json"))throw Error("blocked");
  if(r.status===401||r.status===403||r.redirected)throw Error("auth");if(!r.ok&&r.status!==409)throw Error("network");
@@ -57,7 +57,7 @@ export function useDevice(activeDay:string){
   const cachedRole=teamMode?"staff":localStorage.getItem(roleKey);
   if(cachedRole!=="staff" && cachedRole!=="owner")throw Error("first");
   await attach((teamMode?deviceProfile():localStorage.getItem(ownerKey))||"");setRole(cachedRole);setOffline(true);
-  show(draftMode()?"Черновик на телефоне. Отправим после проверки ссылки.":teamMode&&navigator.onLine?"Общий журнал недоступен. Сохранение на телефоне":"Без связи · изменения сохраняются на этом устройстве");return;
+  show(draftMode()?"Черновик на телефоне. Общие записи пока недоступны.":teamMode&&navigator.onLine?"Общий журнал недоступен. Сохранение на телефоне":"Без связи · изменения сохраняются на этом устройстве");return;
  }
  const {db}=await attach(owner);setOffline(false);setRole(access);localStorage.setItem(roleKey,access);localStorage.setItem(ownerKey,owner);
  const headers={"x-profile":owner,"content-type":"application/json"};const snapshot=await state(db);

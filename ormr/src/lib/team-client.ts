@@ -15,10 +15,18 @@ export function staffLink(text:string){
   try{
     const url=new URL(text.trim());
     if(![teamBase+"enter.html",teamBase+"phone.html",directBase,directBase+"enter.html"].includes(url.origin+url.pathname))return null;
-    const m=/^#staff=([01])\.([a-f0-9]{64})$/.exec(url.hash);
-    if(m)return {member:Number(m[1]),key:m[2]};
+    const m=/^#staff=([01])\.([a-f0-9]{64})(?:&card=([a-zA-Z0-9_-]{45,580}))?$/.exec(url.hash);
+    if(m)return {member:Number(m[1]),key:m[2],card:m[3]};
   }catch{}
   return null;
+}
+// A private invitation can carry a sealed address card in the URL fragment.
+ // Store it only for this browser and only for the corresponding staff member.
+export function rememberCard(link:NonNullable<ReturnType<typeof staffLink>>){
+ if(link.card)localStorage.setItem(storageKey+"-card-"+link.member,link.card);
+}
+export function readCard(member:number){
+ return localStorage.getItem(storageKey+"-card-"+member)||"";
 }
 let provisional=teamMode&&localStorage.getItem(storageKey+"-draft")==="1";
 export const draftMode=()=>provisional;
@@ -71,12 +79,12 @@ export async function prepareTeam(key:string,member:number,individual=false,draf
 
   const owner=await hash(person);
   if(individual&&!draft){
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),phoneEntry?5500:8500);
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4600);
     try{
       const r=await teamRequest("/api/archive?profile=1",{signal:controller.signal},key,member,true)
         .catch(()=>{throw Error("unreachable");});
       if((r.status===401||r.status===403)&&r.headers.get("content-type")?.includes("application/json"))throw Error("auth");
-      if(r.status===403||r.status>=500)throw Error("unreachable");
+      if(r.status===403||r.status>=500||!r.headers.get("content-type")?.includes("application/json"))throw Error("unreachable");
       if(!r.ok)throw Error("network");
       const session=await r.json();
       if(session.owner!==owner||session.role!=="staff")throw Error("auth");
