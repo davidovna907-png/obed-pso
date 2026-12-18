@@ -1,5 +1,5 @@
-const prefix='ormr:shared:v3:',version=prefix+'1e0c77055ba71d',base=self.registration.scope;
-const assets=['index.html','journal.js?v=1e0c77055ba71d','styles.css?v=1e0c77055ba71d','runner-180.png','runner-192.png','runner-512.png','manifest.webmanifest'].map(a=>new URL(a,base).href);
+const prefix='ormr:shared:v3:',version=prefix+'bf9b86f99295a7',base=self.registration.scope;
+const assets=['index.html','journal.js?v=bf9b86f99295a7','styles.css?v=bf9b86f99295a7','runner-180.png','runner-192.png','runner-512.png','manifest.webmanifest'].map(a=>new URL(a,base).href);
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(version);await c.addAll(assets.map(x=>new Request(x,{cache:'reload'})));await self.skipWaiting()})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==version)await caches.delete(k);await self.clients.claim()})()));
 self.addEventListener('fetch',e=>{

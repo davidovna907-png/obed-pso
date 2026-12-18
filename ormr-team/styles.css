@@ -470,3 +470,43 @@ textarea,.form-block input,.calendar-input input,.staff-links input,.join input,
 .welcome button.primary{min-height:49px;margin:15px 0}
 .welcome [role=alert]{color:#942e20}
 .access-card .quiet{width:100%}
+
+/* Named consultation rows, shared by both installed journals. */
+.ledger .other-visits button{width:100%;min-height:clamp(31px,4.05dvh,44px);font-size:1.04rem;color:#215580;border-radius:9px}
+.ledger .other-visits th button{justify-content:flex-start;gap:6px;color:#164d7a;text-align:left;font-size:1rem}
+.other-visits th svg{background:#e1efff;flex:none;width:28px;height:28px;padding:5px;border-radius:9px}
+.other-visits th span{overflow:hidden;line-height:1.15}
+.other-visits th small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;font-size:.84rem}
+.ledger .other-visits td:not(:last-child) button{background:#f6faff;border:1px dashed #a7c5de}
+.ledger .other-visits.filled td:not(:last-child) button{background:#e8f3ff;border-style:solid}
+.ledger .other-visits button:hover{background:#e1effb}
+.department-editor>p:first-child{margin-top:0;font-size:.94rem}
+.department-editor .visit-entry{margin:12px 0 9px;background:#f1f7fd;border:1px solid #c7dcee;border-radius:15px;padding:6px 13px 14px;color:#214e76}
+.visit-entry>div,.visit-tail{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.visit-entry label{font-size:.96rem;font-weight:650;min-width:0;flex:1}
+.visit-entry input{display:block;width:100%;min-width:0;margin:2px 0 0;color:#132f45;background:white;height:42px;border:1px solid #a9c9df;border-radius:9px;padding:5px 10px;font-size:16px}
+.visit-entry .visit-fields{margin-top:9px}
+.visit-fields input{text-align:center;font-size:1.15rem}
+.panel-body .visit-entry div button{color:#92402d;min-height:36px}
+.visit-entry aside{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.visit-entry aside:empty{display:none}
+.visit-entry input{scroll-margin-block:72px 48px}
+.panel-body .visit-entry aside button{min-height:32px;background:#dcecfb;font-size:.88rem;color:#194d76;overflow-wrap:anywhere}
+.visit-tail b{margin-left:auto;font-size:1.02rem;color:#174673}
+.department-editor .visit-hint{font-size:.91rem}
+.department-editor [role=alert]{color:#8d2f1e;font-weight:600}
+.visit-summary{width:100%;border-spacing:0;font-size:.94rem;text-align:center}
+.visit-summary :is(th,td){border-bottom:1px solid var(--line);padding:10px 4px}
+.visit-summary th:first-child{text-align:left;overflow-wrap:anywhere}
+.visit-summary thead,.visit-summary tfoot{background:#e8f3ff;color:#214e76;font-weight:650}
+@media(max-width:700px){
+ .ledger .other-visits td.num:not(:last-child){padding-inline:5px}
+ .ledger .other-visits th button{gap:4px;font-size:.94rem}
+ .other-visits th svg{width:22px;height:22px;padding:3px;border-radius:7px}
+ .other-visits th small{font-size:.77rem}
+ .ledger .other-visits button{min-height:clamp(29px,4.05dvh,39px)}
+ .visit-summary :is(th,td){font-size:.83rem;letter-spacing:-.02em;padding:8px 2px}
+}
+.logbook:is([data-fit=short],[data-fit=small]) .other-visits button{min-height:25px}
+.logbook[data-fit=small] .other-visits th small{font-size:.72rem}
+@media(max-width:360px){.other-visits th svg{display:none}.visit-summary{table-layout:fixed}.visit-summary th{overflow-wrap:anywhere}}
