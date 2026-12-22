@@ -142,6 +142,9 @@ body:has(dialog[open]){overflow:hidden}
 .identity small{margin-left:auto}
 .archive-filter{margin-top:14px}
 .archive-filter input{flex:1}
+.panel-body .archive-details{width:100%;font-size:.96rem}
+.panel-body .archive-details[aria-pressed=true]{background:#e2effb;color:#194d7a}
+.history .unsplit-line{font-size:.91rem;font-weight:600;color:#194d7a}
 .panel-body .switch button{font-size:.93rem;padding:3px 6px;min-height:34px;flex:1}
 .panel-body .switch button[aria-pressed=true],.panel-body .calendar-week .selected{color:#fff}
 .panel-body .switch{gap:1px}
