@@ -556,6 +556,10 @@ textarea,.form-block input,.calendar-input input,.staff-links input,.join input,
 .direct-start label{font-weight:650;color:#105652}
 .direct-start form input,.setup-guide>input{width:100%;margin-top:7px;min-height:46px;color:var(--ink);border:1px solid #8db4b5;border-radius:11px;padding:8px 11px;background:#fcffff;font-size:16px}
 .direct-start .access-card .primary{margin:12px 0 16px}
+.direct-start .access-card .paste-invite{min-height:48px;padding-inline:8px;line-height:1.28}
+.direct-start form button.quiet{margin:10px 0 15px}
+.direct-start .access-card [role=alert],.direct-start .access-card .warning{background:#ffefd9;color:#793a09;padding:10px 12px;border-radius:10px;font-size:.95rem}
+.direct-start .access-card form input[aria-invalid=true]{border:1px solid #aa511b}
 .direct-start .access-card .quiet,.panel-body .setup-guide .quiet{width:100%}
 .direct-start summary{font-weight:600;color:#076959;cursor:pointer}
 .direct-start details{padding-block:12px;border-block:1px solid var(--line)}
